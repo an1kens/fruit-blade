@@ -303,6 +303,6 @@ export class WaveManager {
   }
 
   removeDead() {
-    this.entities = this.entities.filter((e) => e.alive || e.sliced);
+    this.entities = this.entities.filter((e) => e.alive && !e.sliced);
   }
 }
