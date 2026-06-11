@@ -15,16 +15,12 @@ async function main() {
   await game.init();
   ui.setVolumeSliders(game.audio.musicVolume, game.audio.sfxVolume);
 
-  // Unregister any cached service worker so code updates apply immediately.
+  // Register the service worker for fast loads + offline play.
+  // It serves files network-first, so fresh code still loads when you're online.
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.getRegistrations().then((regs) => {
-      for (const reg of regs) reg.unregister();
+    navigator.serviceWorker.register('/sw.js').catch((err) => {
+      console.warn('Service worker registration failed:', err);
     });
-    if (window.caches?.keys) {
-      caches.keys().then((keys) => {
-        for (const key of keys) caches.delete(key);
-      });
-    }
   }
 
   ui.on('pause', () => game.pause());
