@@ -171,6 +171,11 @@ export class Game {
       this.cameraReady = true;
     } catch (err) {
       this.cameraReady = false;
+      if (this.usePointerFallback) {
+        // Mouse mode only wants the camera as a background — carry on without it
+        console.warn('Camera unavailable in mouse mode; using plain background:', err);
+        return;
+      }
       this.calibrationStatus = `Camera error: ${err.message}`;
       this.ui.showCameraError(true);
       console.error(err);
@@ -533,9 +538,12 @@ export class Game {
 
     try {
       await this.ensureCamera();
+      // The player may have switched to mouse mode while we were waiting
+      if (this.usePointerFallback) return;
       if (!this.handTracker.landmarker) {
         this.calibrationStatus = 'Loading hand tracking...';
         await this.handTracker.loadModel();
+        if (this.usePointerFallback) { this.stopHandModel(); return; }
       } else {
         await this.syncHandTrackingProfile();
       }
@@ -543,6 +551,7 @@ export class Game {
         this.calibrationStatus = 'Show your hand to calibrate';
       }
     } catch (err) {
+      if (this.usePointerFallback) return; // camera not needed in mouse mode
       this.calibrationStatus = `Camera error: ${err.message}`;
       this.ui.showCameraError(true);
       console.error(err);
@@ -613,21 +622,10 @@ export class Game {
 
   endGame(reason = 'Game Over') {
     this.state = GAME_STATES.GAME_OVER;
+    this.gameOverAt = performance.now();
     this.audio.stopMusic();
     if (reason.includes('bomb')) {
       this.audio.playBomb();
-    }
-
-    if (this.gameMode.id === 'arcade') {
-      const secondsLeft =
-        reason === "Time's up!"
-          ? this.gameMode.timerSeconds
-          : Math.ceil(this.timerRemaining);
-      if (secondsLeft > 0) {
-        const timeBonus = secondsLeft * CONFIG.gameplay.arcadeTimeBonusPerSecond;
-        this.score += timeBonus;
-        this.scoreBreakdown.timeBonus = timeBonus;
-      }
     }
 
     const result = this.highScores.add(this.score, {
@@ -704,6 +702,8 @@ export class Game {
 
     if (this.shouldRunHandTracking()) {
       this.handTracker.update(width, height);
+    } else if (this.usePointerFallback) {
+      this.handTracker.updatePointer();
     }
 
     if (this.state === GAME_STATES.PAUSED || this.state === GAME_STATES.GAME_OVER) {
@@ -879,6 +879,14 @@ export class Game {
   }
 
   processHtmlSliceHits() {
+    // Ignore slices right after game over, so a swipe that was still in
+    // motion when the game ended can't hit Play Again / Menu by accident.
+    if (
+      this.state === GAME_STATES.GAME_OVER &&
+      performance.now() - (this.gameOverAt || 0) < CONFIG.gameplay.gameOverSliceGraceMs
+    ) {
+      return;
+    }
     const threshold = this.getMenuSliceThreshold();
     if (!this.handTracker.isSlicing(threshold)) return;
 

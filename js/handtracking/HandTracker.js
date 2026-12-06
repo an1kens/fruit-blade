@@ -73,6 +73,18 @@ export class HandTracker {
       velocity = Math.sqrt(dx * dx + dy * dy) / dt;
     }
     this.pointerTrail.push({ x, y, velocity, time: now });
+    this._pointerPos = { x, y };
+    this.updatePointer(now);
+    this.handsDetectedDuringCalibration = true;
+  }
+
+  /**
+   * Age out the mouse trail and refresh the pointer "hand". Called on every
+   * pointer move AND every frame, so a swipe expires after the mouse is
+   * released (or held still) instead of staying live forever.
+   */
+  updatePointer(now = performance.now()) {
+    if (!this.enablePointerFallback) return;
     const maxAge = CONFIG.handTracking.trailMaxAge;
     while (this.pointerTrail.length > 0 && now - this.pointerTrail[0].time > maxAge) {
       this.pointerTrail.shift();
@@ -81,20 +93,33 @@ export class HandTracker {
       this.pointerTrail.shift();
     }
 
+    if (this.pointerTrail.length === 0) {
+      this.trails.delete('pointer-8');
+      // Keep a resting cursor while the button is held; nothing after release
+      this.hands = this.pointerActive && this._pointerPos
+        ? [this._pointerHand(this._pointerPos.x, this._pointerPos.y, 0)]
+        : [];
+      return;
+    }
+
+    const last = this.pointerTrail[this.pointerTrail.length - 1];
     const maxV = this.pointerTrail.reduce((m, p) => Math.max(m, p.velocity || 0), 0);
-    this.hands = [{
+    this.hands = [this._pointerHand(last.x, last.y, maxV)];
+    this.trails.set('pointer-8', [...this.pointerTrail]);
+  }
+
+  _pointerHand(x, y, velocity) {
+    return {
       index: 0,
       x,
       y,
       wristX: x,
       wristY: y,
-      velocity: maxV,
+      velocity,
       bladeActive: true,
       landmarks: null,
       bboxRatio: 0.2,
-    }];
-    this.trails.set('pointer-8', [...this.pointerTrail]);
-    this.handsDetectedDuringCalibration = true;
+    };
   }
 
   getDetectionProfile() {
@@ -157,8 +182,24 @@ export class HandTracker {
     return updated;
   }
 
-  trailKey(handIndex, landmarkId) {
-    return `${handIndex}-${landmarkId}`;
+  trailKey(handId, landmarkId) {
+    return `${handId}-${landmarkId}`;
+  }
+
+  /**
+   * Stable id per hand. MediaPipe can return two hands in a different order
+   * from frame to frame; keying trails by order would join points from both
+   * hands into one giant phantom swipe. Use Left/Right handedness instead,
+   * falling back to the order if both hands get the same label.
+   */
+  handIds(results) {
+    const used = new Set();
+    return results.landmarks.map((_, h) => {
+      let id = results.handedness?.[h]?.[0]?.categoryName;
+      if (!id || used.has(id)) id = `n${h}`;
+      used.add(id);
+      return id;
+    });
   }
 
   landmarkDist(a, b) {
@@ -182,9 +223,9 @@ export class HandTracker {
     return !(indexCurled && middleCurled);
   }
 
-  clearHandTrails(handIndex) {
+  clearHandTrails(handId) {
     for (const landmarkId of BLADE_LANDMARKS) {
-      const key = this.trailKey(handIndex, landmarkId);
+      const key = this.trailKey(handId, landmarkId);
       const trail = this.trails.get(key);
       if (trail) trail.length = 0;
       this.velocityHistory.delete(key);
@@ -313,17 +354,19 @@ export class HandTracker {
 
     this.hands = [];
     if (results.landmarks && results.landmarks.length > 0) {
+      const ids = this.handIds(results);
       for (let h = 0; h < results.landmarks.length; h++) {
         const landmarks = results.landmarks[h];
+        const handId = ids[h];
         const wrist = this.toCanvas(landmarks[0], canvasWidth, canvasHeight);
         const bladeActive = this.isBladeActive(landmarks);
         let maxVelocity = 0;
 
         if (!bladeActive) {
-          this.clearHandTrails(h);
+          this.clearHandTrails(handId);
         } else {
           for (const landmarkId of BLADE_LANDMARKS) {
-            const key = this.trailKey(h, landmarkId);
+            const key = this.trailKey(handId, landmarkId);
             activeKeys.add(key);
             const tip = landmarks[landmarkId];
             const { x, y } = this.toCanvas(tip, canvasWidth, canvasHeight);
@@ -376,6 +419,9 @@ export class HandTracker {
     for (const key of this.trails.keys()) {
       if (!activeKeys.has(key)) {
         this.trails.get(key).length = 0;
+        // Drop stale speed history too, so a hand that reappears doesn't
+        // start with a fake high velocity
+        this.velocityHistory.delete(key);
       }
     }
   }

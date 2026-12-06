@@ -1,4 +1,4 @@
-const CACHE = 'fruit-blade-v4';
+const CACHE = 'fruit-blade-v5';
 // Paths are relative to the worker's scope, so this works both at the site
 // root (localhost) and under a sub-path like /fruit-blade/ on GitHub Pages.
 const SCOPE = self.registration.scope;
@@ -25,7 +25,9 @@ self.addEventListener('fetch', (event) => {
 
   if (url.pathname.endsWith('.js')) {
     event.respondWith(
-      fetch(event.request)
+      // no-cache = always revalidate with the server, so the browser's HTTP
+      // cache can't hand back an old module next to a new one after a deploy
+      fetch(event.request, { cache: 'no-cache' })
         .then((response) => {
           if (response.ok) {
             const clone = response.clone();
@@ -40,7 +42,9 @@ self.addEventListener('fetch', (event) => {
 
   if (url.href.startsWith(new URL('assets/', SCOPE).href) || url.pathname.endsWith('.css')) {
     event.respondWith(
-      fetch(event.request)
+      // no-cache = always revalidate with the server, so the browser's HTTP
+      // cache can't hand back an old module next to a new one after a deploy
+      fetch(event.request, { cache: 'no-cache' })
         .then((response) => {
           if (response.ok) {
             const clone = response.clone();

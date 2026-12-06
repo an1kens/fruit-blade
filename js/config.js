@@ -98,7 +98,7 @@ export const CONFIG = {
     swipeBonusPerFruit: 5,
     maxActiveEntities: 14,
     arcadeSliceBonusPerFruit: 2,
-    arcadeTimeBonusPerSecond: 10,
+    gameOverSliceGraceMs: 900,
     comboMultiplierStep: 0.5,
     maxComboMultiplier: 5,
     criticalChance: 0.12,

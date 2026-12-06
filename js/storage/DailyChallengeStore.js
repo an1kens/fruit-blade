@@ -1,7 +1,15 @@
 import { CONFIG } from '../config.js';
 
+// Local calendar date (YYYY-MM-DD). toISOString() would use UTC, so the
+// "daily" challenge would roll over at e.g. 5:30am in India.
+function dateKey(d) {
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${mm}-${dd}`;
+}
+
 function todayKey() {
-  return new Date().toISOString().slice(0, 10);
+  return dateKey(new Date());
 }
 
 /**
@@ -10,18 +18,34 @@ function todayKey() {
 export class DailyChallengeStore {
   constructor(key = CONFIG.storage.dailyChallengeKey) {
     this.key = key;
+    this._cache = null; // load() runs every frame on the menu; avoid re-parsing storage
   }
 
   load() {
+    const today = todayKey();
+    if (this._cache?.date === today) return this._cache;
+
+    let data = null;
     try {
       const raw = localStorage.getItem(this.key);
-      if (!raw) return this.fresh();
-      const data = JSON.parse(raw);
-      if (data.date !== todayKey()) return this.fresh();
-      return data;
-    } catch {
-      return this.fresh();
+      if (raw) data = JSON.parse(raw);
+    } catch { /* corrupt or unavailable storage — start fresh */ }
+
+    if (!data || data.date !== today) {
+      // Pick today's challenge ONCE and save it, so it doesn't re-roll on
+      // every read (it used to change every frame until a game ended).
+      data = this.fresh();
+      this.save(data);
     }
+    this._cache = data;
+    return data;
+  }
+
+  save(data) {
+    this._cache = data;
+    try {
+      localStorage.setItem(this.key, JSON.stringify(data));
+    } catch { /* storage unavailable */ }
   }
 
   fresh() {
@@ -45,7 +69,7 @@ export class DailyChallengeStore {
       const { date, count } = JSON.parse(raw);
       const yesterday = new Date();
       yesterday.setDate(yesterday.getDate() - 1);
-      const yKey = yesterday.toISOString().slice(0, 10);
+      const yKey = dateKey(yesterday);
       if (date === todayKey()) return count;
       if (date === yKey) return count;
       return 0;
@@ -59,8 +83,7 @@ export class DailyChallengeStore {
   }
 
   addProgress(mode, fruitsSliced) {
-    let data = this.load();
-    if (data.date !== todayKey()) data = this.fresh();
+    const data = { ...this.load() };
 
     if (data.mode === mode && !data.completed) {
       data.progress = Math.min(data.goal, data.progress + fruitsSliced);
@@ -71,7 +94,7 @@ export class DailyChallengeStore {
       }
     }
 
-    localStorage.setItem(this.key, JSON.stringify(data));
+    this.save(data);
     return data;
   }
 
