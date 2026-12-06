@@ -1,11 +1,9 @@
-const CACHE = 'fruit-blade-v3';
-const SHELL = [
-  '/',
-  '/index.html',
-  '/css/styles.css',
-  '/assets/design-tokens.css',
-  '/js/main.js',
-];
+const CACHE = 'fruit-blade-v4';
+// Paths are relative to the worker's scope, so this works both at the site
+// root (localhost) and under a sub-path like /fruit-blade/ on GitHub Pages.
+const SCOPE = self.registration.scope;
+const SHELL = ['./', 'index.html', 'css/styles.css', 'assets/design-tokens.css', 'js/main.js']
+  .map((p) => new URL(p, SCOPE).href);
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -40,7 +38,7 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  if (url.pathname.startsWith('/assets/') || url.pathname.endsWith('.css')) {
+  if (url.href.startsWith(new URL('assets/', SCOPE).href) || url.pathname.endsWith('.css')) {
     event.respondWith(
       fetch(event.request)
         .then((response) => {
@@ -57,7 +55,7 @@ self.addEventListener('fetch', (event) => {
 
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request).catch(() => caches.match('/index.html'))
+      fetch(event.request).catch(() => caches.match(new URL('index.html', SCOPE).href))
     );
   }
 });

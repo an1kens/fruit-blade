@@ -18,7 +18,8 @@ async function main() {
   // Register the service worker for fast loads + offline play.
   // It serves files network-first, so fresh code still loads when you're online.
   if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('/sw.js').catch((err) => {
+    // Relative URL so it registers under /fruit-blade/ on GitHub Pages too
+    navigator.serviceWorker.register('sw.js').catch((err) => {
       console.warn('Service worker registration failed:', err);
     });
   }
