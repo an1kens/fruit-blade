@@ -60,6 +60,10 @@ export class HighScoreStore {
    */
   add(score, meta = {}) {
     const entries = this.getAll();
+    const bucket = this.bucketKey(meta);
+    const previousBest = entries
+      .filter((e) => this.bucketKey(e) === bucket)
+      .reduce((best, e) => Math.max(best, e.score || 0), 0);
     const entry = this.normalizeEntry({
       score,
       date: new Date().toISOString(),
@@ -76,12 +80,13 @@ export class HighScoreStore {
       .sort((a, b) => b.score - a.score);
 
     const modeRank = modeEntries.findIndex((e) => e.date === entry.date) + 1;
-    const isNewHighScore =
-      modeEntries.length > 0 && modeEntries[0].date === entry.date;
+    // Only a real improvement counts — not a first game, and never a 0
+    const isNewHighScore = entry.score > 0 && entry.score > previousBest;
 
     const globalRank = trimmed.findIndex((e) => e.date === entry.date) + 1;
 
     return {
+      best: Math.max(previousBest, entry.score || 0),
       rank: globalRank,
       modeRank,
       isNewHighScore,

@@ -206,9 +206,9 @@ export class MenuManager {
 
     const modeY = modePanelTop + panelHeader + modeFoot / 2;
     const modes = [
-      { type: 'apple', label: 'Classic', sublabel: '3 strikes', action: 'mode', value: 'classic', x: cx - spread },
+      { type: 'apple', label: 'Classic', sublabel: 'Waves', action: 'mode', value: 'classic', x: cx - spread },
       { type: 'orange', label: 'Arcade', sublabel: '60 seconds', action: 'mode', value: 'arcade', x: cx },
-      { type: 'peach', label: 'Zen', sublabel: 'No pressure', action: 'mode', value: 'zen', x: cx + spread },
+      { type: 'peach', label: 'Zen', sublabel: '90s, no bombs', action: 'mode', value: 'zen', x: cx + spread },
     ];
 
     for (const m of modes) {
@@ -241,9 +241,9 @@ export class MenuManager {
 
     const diffY = diffPanelTop + panelHeader - 2 + diffFoot / 2;
     const diffs = [
-      { type: 'strawberry', label: 'Easy', sublabel: 'Forgiving', action: 'difficulty', value: 'easy', x: cx - spread, radius: diffRadius },
-      { type: 'mango', label: 'Medium', sublabel: 'Balanced', action: 'difficulty', value: 'medium', x: cx, radius: diffRadius },
-      { type: 'watermelon', label: 'Hard', sublabel: 'Brutal', action: 'difficulty', value: 'hard', x: cx + spread, radius: hardRadius },
+      { type: 'strawberry', label: 'Easy', sublabel: '5 lives', action: 'difficulty', value: 'easy', x: cx - spread, radius: diffRadius },
+      { type: 'mango', label: 'Medium', sublabel: '3 lives', action: 'difficulty', value: 'medium', x: cx, radius: diffRadius },
+      { type: 'watermelon', label: 'Hard', sublabel: 'Bombs = game over', action: 'difficulty', value: 'hard', x: cx + spread, radius: hardRadius },
     ];
 
     for (const d of diffs) {

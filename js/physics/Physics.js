@@ -79,6 +79,9 @@ export class Physics {
     const minRiseRatio = opts.minRiseRatio ?? CONFIG.fruits.minRiseRatio ?? 0.46;
     const minRise = canvasHeight * minRiseRatio;
     const minVy = -Math.sqrt(2 * g * minRise);
+    // Highest a fruit may go: its top stays below the top of the screen
+    const maxRise = canvasHeight * (CONFIG.fruits.maxRiseRatio ?? 0.9);
+    const maxVy = -Math.sqrt(2 * g * Math.max(maxRise, minRise));
 
     const [minSpd, maxSpd] = CONFIG.fruits.launchSpeedRange;
     const speed = (minSpd + Math.random() * (maxSpd - minSpd)) * speedMultiplier;
@@ -93,6 +96,9 @@ export class Physics {
     const vyJitter = 0.96 + Math.random() * 0.1;
     if (vy > minVy) {
       vy = minVy * vyJitter;
+    }
+    if (vy < maxVy) {
+      vy = maxVy * (0.9 + Math.random() * 0.1);
     }
 
     // ── Limit 2: minimum horizontal speed (no straight-up launches) ───

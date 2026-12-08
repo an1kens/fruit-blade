@@ -30,6 +30,11 @@ export class Game {
     this.physics = new Physics();
     this.collision = new Collision();
     this.waveManager = new WaveManager(this.physics);
+    this.waveManager.onWaveStart = (wave) => {
+      if (!this.gameMode?.waveBreaks || this.state !== GAME_STATES.PLAYING) return;
+      const { width, height } = this.renderer;
+      this.renderer.effects.addFloatingScore(width / 2, height * 0.4, `Wave ${wave}`, '#fff59d', 1.6);
+    };
     this.powerUpManager = new PowerUpManager(this.waveManager);
     this.menuManager = new MenuManager();
     this.tutorial = new TutorialOverlay();
@@ -287,6 +292,7 @@ export class Game {
       this.handTracker.enablePointerFallback = true;
       this.markReadyToPlay();
     }
+    this.ui.setHandsMode?.(!this.usePointerFallback);
   }
 
   async enableCamera() {
@@ -297,8 +303,13 @@ export class Game {
     this.handTracker.enablePointerFallback = false;
     this.onboardingPhase = 'calibration';
     this.handTracker.resetCalibration();
+    this.handTracker.hands = [];
+    this.handTracker.trails.clear();
+    this.handTracker.pointerTrail = [];
     this.calibrated = false;
     this.calibrationProgress = 0;
+    this.ui.setHandsMode?.(true);
+    if (this.state === GAME_STATES.MENU) this.rebuildMenuLayout?.('main');
     void this.ensureHandTracking();
   }
 
@@ -306,6 +317,7 @@ export class Game {
     this.usePointerFallback = true;
     this.handTracker.enablePointerFallback = true;
     localStorage.setItem('fruitBlade_cameraSkipped', '1');
+    this.ui.setHandsMode?.(false);
     this.ui.showOnboardingCamera(false);
     this.ui.showCameraError(false);
     if (!this.tutorial.done) this.tutorial.complete();
@@ -583,7 +595,6 @@ export class Game {
     this.renderer.effects.clear();
     this.ui.showScreen('game');
     this.scheduleResize();
-    this.waveManager.spawnTimer = 0;
     this.audio.resume();
     this.audio.startMusic();
     this.startLoop();
@@ -641,6 +652,8 @@ export class Game {
       rank: result.modeRank,
       globalRank: result.rank,
       isNewHighScore: result.isNewHighScore,
+      best: result.best,
+      bestCombo: this.sessionComboMax || 0,
       difficulty: this.difficulty.label,
       mode: this.gameMode.label,
       reason,
@@ -734,7 +747,8 @@ export class Game {
 
     for (const fruit of this.waveManager.entities) {
       if (fruit.alive && !fruit.sliced) {
-        fruit.update(fruitDt, this.physics);
+        // timeScale = how fast this fruit flies along its arc (later waves are quicker)
+        fruit.update(fruitDt * (fruit.timeScale || 1), this.physics);
 
         if (this.physics.isBelowGround(fruit.y, fruit.radius)) {
           fruit.alive = false;
@@ -1431,7 +1445,7 @@ export class Game {
       activePowerUps: this.powerUpManager.getActiveEffects(),
       showHUD,
       showMenuHUD: isSliceable,
-      handLost: isPlaying && this.getHandLost(),
+      handLost: isPlaying && !this.usePointerFallback && this.getHandLost(),
       calibrationProgress: this.calibrationProgress,
       calibrationStatus: this.calibrationStatus,
       calibrated: this.calibrated,

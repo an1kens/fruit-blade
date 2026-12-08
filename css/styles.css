@@ -520,6 +520,59 @@ html, body {
   max-width: 440px;
 }
 
+/* Scroll instead of clipping on short windows; margin:auto keeps it centred */
+#screen-gameover {
+  overflow-y: auto;
+}
+
+#screen-gameover .screen-content {
+  margin: auto;
+  padding-block: var(--fb-space-lg);
+}
+
+.gameover-best {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: var(--fb-text-body);
+  margin: 0 0 var(--fb-space-md);
+}
+
+.stats-grid.stats-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--fb-space-sm);
+  text-align: center;
+  margin-bottom: 0;
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.stats-grid-3 .stat-label {
+  white-space: nowrap;
+}
+
+.stats-grid-3 .stat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+
+.stats-grid-3 .stat-value {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
+.gameover-actions {
+  flex-direction: row !important;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.gameover-actions .btn-lg {
+  flex-basis: 100%;
+}
+
 .gameover-card {
   background: rgba(42, 38, 64, 0.96);
   border: 1px solid var(--glass-border);

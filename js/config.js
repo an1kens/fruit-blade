@@ -16,7 +16,7 @@ export const CONFIG = {
 
   handTracking: {
     // Minimum fingertip speed (px/s) required to register a slice
-    sliceVelocityThreshold: 1200,
+    sliceVelocityThreshold: 1000,
     // Number of frames to keep in the blade trail
     trailLength: 32,
     // Max age of trail points in ms
@@ -108,14 +108,15 @@ export const CONFIG = {
   gameplay: {
     startingLives: 3,
     maxLives: 5,
-    comboWindowMs: 450,
+    comboWindowMs: 700,
     swipeBonusPerFruit: 5,
     maxActiveEntities: 14,
     arcadeSliceBonusPerFruit: 2,
     gameOverSliceGraceMs: 900,
     comboMultiplierStep: 0.5,
     maxComboMultiplier: 5,
-    criticalChance: 0.12,
+    // Random double points felt like luck, not skill — off
+    criticalChance: 0,
     criticalMultiplier: 2,
     bombChanceBase: 0.08,
     bombChanceMax: 0.18,
@@ -125,17 +126,22 @@ export const CONFIG = {
   },
 
   waves: {
-    baseSpawnInterval: 1400,
-    minSpawnInterval: 450,
-    baseFruitsPerWave: 3,
-    maxFruitsPerWave: 12,
-    difficultyScalePerWave: 0.08,
-    speedMultiplierBase: 1,
-    speedMultiplierPerWave: 0.06,
+    // Pause before the very first volley of a game
+    firstVolleyDelayMs: 900,
+    // Gap between throws inside one volley [min, max] ms
+    volleyStaggerMs: [70, 160],
+    // Classic reaches full volley size / speed / bombs by this wave
+    wavesToFullIntensity: 12,
+    // Arcade/Zen: the HUD wave number goes up every N seconds
+    continuousWaveSeconds: 15,
+    // Arcade/Zen: no bombs for the first N seconds
+    bombGraceSeconds: 8,
   },
 
   fruits: {
     defaultRadius: 42,
+    // Highest a fruit may rise, as a fraction of screen height
+    maxRiseRatio: 0.9,
     rotationSpeedRange: [-4, 4],
     launchSpeedRange: [680, 1050],
     spawnMargin: 80,

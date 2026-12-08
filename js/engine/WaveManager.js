@@ -7,27 +7,24 @@ import { PowerUpBanana } from '../entities/PowerUpBanana.js';
 import { getRandomFruitType } from '../entities/FruitTypes.js';
 
 /**
- * Controls fruit/bomb/power-up spawning in waves with progressive difficulty.
+ * Spawns fruit in volleys: a handful thrown together, a short gap, then the
+ * next volley.
+ *
+ * - Classic: each wave is a set of volleys. The next wave starts only after
+ *   every fruit of this one has been sliced or dropped, then a short pause.
+ * - Arcade / Zen: volleys run non-stop and get bigger and quicker over the
+ *   round (Arcade ramps across its 60 seconds).
+ *
+ * Speed-ups make fruit fly faster along the same arc (a time scale), so they
+ * always stay on screen however late the wave.
  */
 export class WaveManager {
   constructor(physics) {
     this.physics = physics;
     this.difficulty = getDifficulty();
     this.gameMode = getGameMode();
-    this.wave = 1;
-    this.fruitsSpawned = 0;
-    this.fruitsToSpawn = this.difficulty.baseFruitsPerWave;
-    this.spawnTimer = 0;
-    this.waveBreakTimer = 0;
-    this.inWaveBreak = false;
-    this.entities = [];
-    this.gameElapsed = 0;
-    this.wavesSinceBasket = 0;
-    this.nextBasketWave = this.rollBasketInterval();
-    this.pendingBasket = false;
-    this.frenzySpawnRemaining = 0;
-    this.frenzySpawnTimer = 0;
-    this.spawnQueue = [];
+    this.onWaveStart = null;
+    this.reset();
   }
 
   rollBasketInterval() {
@@ -60,83 +57,78 @@ export class WaveManager {
 
   reset() {
     this.wave = 1;
-    this.fruitsSpawned = 0;
-    this.fruitsToSpawn = this.getFruitsPerWave();
-    this.spawnTimer = 0;
-    this.waveBreakTimer = 0;
-    this.inWaveBreak = false;
     this.entities = [];
     this.gameElapsed = 0;
+    // Fruit still to throw this wave (Classic) and the throws in progress
+    this.waveFruitLeft = 0;
+    this.volleyTimer = CONFIG.waves.firstVolleyDelayMs;
+    this.throwQueue = [];
+    this.inWaveBreak = false;
+    this.waveBreakTimer = 0;
+    this.waveStarted = false;
     this.wavesSinceBasket = 0;
     this.nextBasketWave = this.rollBasketInterval();
-    this.pendingBasket = false;
     this.frenzySpawnRemaining = 0;
     this.frenzySpawnTimer = 0;
-    this.spawnQueue = [];
-  }
-
-  enqueueSpawn(options = {}) {
-    if (this.spawnQueue.length >= 24) return;
-    this.spawnQueue.push(options);
-  }
-
-  flushSpawnQueue(canvasWidth, canvasHeight, maxEntities) {
-    while (this.spawnQueue.length > 0 && this.getActiveCount() < maxEntities) {
-      const opts = this.spawnQueue.shift();
-      const entity = this.spawnEntity(canvasWidth, canvasHeight, opts);
-      if (entity) {
-        this.entities.push(entity);
-        this.fruitsSpawned++;
-      }
-    }
   }
 
   getActiveCount() {
     return this.entities.filter((e) => e.alive && !e.sliced).length;
   }
 
-  getSpeedMultiplier() {
-    let mult =
-      this.difficulty.speedMultiplierBase +
-      (this.wave - 1) * this.difficulty.speedMultiplierPerWave;
-
-    if (
-      this.gameMode.id === 'arcade' &&
-      this.gameElapsed < (this.gameMode.arcadeRampSeconds || 30)
-    ) {
-      mult *= this.gameMode.arcadeRampMult || 1.1;
-    }
-    return mult;
+  getMaxEntities() {
+    return this.gameMode.maxActiveEntities || CONFIG.gameplay.maxActiveEntities;
   }
 
-  getSpawnInterval() {
-    const reduction = this.gameMode.waveBreaks ? (this.wave - 1) * 80 : this.wave * 40;
-    const base = Math.max(
-      this.difficulty.minSpawnInterval,
-      this.difficulty.baseSpawnInterval - reduction
-    );
-    return base * (this.gameMode.spawnIntervalMult || 1);
+  /** 0 → 1 over the round, for timed modes; by wave for Classic. */
+  getIntensity() {
+    if (this.gameMode.hasTimer) {
+      return Math.min(1, this.gameElapsed / (this.gameMode.timerSeconds || 60));
+    }
+    return Math.min(1, (this.wave - 1) / (CONFIG.waves.wavesToFullIntensity || 12));
+  }
+
+  getSpeedMultiplier() {
+    const d = this.difficulty;
+    const ramp = this.gameMode.hasTimer
+      ? this.getIntensity() * (d.speedMultiplierMax - d.speedMultiplierBase)
+      : (this.wave - 1) * d.speedMultiplierPerWave;
+    return Math.min(d.speedMultiplierMax, d.speedMultiplierBase + ramp) *
+      (this.gameMode.speedMult || 1);
+  }
+
+  /** How many fruit can fly together in one volley right now. */
+  getVolleySize() {
+    const d = this.difficulty;
+    const t = this.getIntensity();
+    const max = Math.round(d.volleyMin + (d.volleyMax - d.volleyMin) * t);
+    const min = Math.max(1, max - 2);
+    return min + Math.floor(Math.random() * (max - min + 1));
+  }
+
+  getVolleyGapMs() {
+    const d = this.difficulty;
+    const t = this.getIntensity();
+    const gap = d.volleyGapMs - (d.volleyGapMs - d.minVolleyGapMs) * t;
+    return gap * (this.gameMode.volleyGapMult || 1) * (0.85 + Math.random() * 0.3);
   }
 
   getBombChance() {
     if (!this.gameMode.spawnBombs) return 0;
-    return Math.min(
-      this.difficulty.bombChanceMax,
-      this.difficulty.bombChanceBase + this.wave * 0.01
-    );
-  }
-
-  getPowerUpChance() {
-    return this.gameMode.powerUpChance || 0;
+    // No bombs at the very start, so a new player can learn the swipe first
+    const graceOver = this.gameMode.waveBreaks
+      ? this.wave > 1
+      : this.gameElapsed > (CONFIG.waves.bombGraceSeconds || 8);
+    if (!graceOver) return 0;
+    const t = this.getIntensity();
+    return this.difficulty.bombChanceBase +
+      (this.difficulty.bombChanceMax - this.difficulty.bombChanceBase) * t;
   }
 
   getFruitsPerWave() {
-    if (!this.gameMode.waveBreaks) {
-      return this.difficulty.baseFruitsPerWave + Math.floor(this.wave * 0.5);
-    }
     return Math.min(
       this.difficulty.maxFruitsPerWave,
-      this.difficulty.baseFruitsPerWave + Math.floor(this.wave * 0.8)
+      this.difficulty.baseFruitsPerWave + Math.floor((this.wave - 1) * 1.2)
     );
   }
 
@@ -149,154 +141,152 @@ export class WaveManager {
 
   updateFrenzyBurst(dt, canvasWidth, canvasHeight) {
     if (this.frenzySpawnRemaining <= 0) return;
-
     this.frenzySpawnTimer -= dt * 1000;
     if (this.frenzySpawnTimer > 0) return;
-
     this.frenzySpawnTimer = CONFIG.powerUps.frenzyBurstIntervalMs;
-    const entity = this.spawnEntity(canvasWidth, canvasHeight, {
-      forceFruit: true,
-      frenzySpawn: true,
-    });
+    const entity = this.spawnEntity(canvasWidth, canvasHeight, { forceFruit: true });
     if (entity) {
       this.entities.push(entity);
       this.frenzySpawnRemaining--;
     }
   }
 
-  maybeScheduleBasket() {
-    if (!this.gameMode.spawnBaskets) return;
-
-    this.wavesSinceBasket++;
-    if (this.wavesSinceBasket >= this.nextBasketWave) {
-      this.pendingBasket = true;
-      this.wavesSinceBasket = 0;
-      this.nextBasketWave = this.rollBasketInterval();
+  /** Queue one volley: a few throws a split second apart. */
+  queueVolley(size, { basket = false } = {}) {
+    const stagger = CONFIG.waves.volleyStaggerMs;
+    // At most one bomb per volley, and never a volley that is only a bomb
+    let bombSlot = -1;
+    if (!basket && size >= 2 && Math.random() < this.getBombChance() * size) {
+      bombSlot = Math.floor(Math.random() * size);
+    } else if (!basket && size === 1 && this.wave > 2 && Math.random() < this.getBombChance() * 0.5) {
+      bombSlot = 0;
+    }
+    for (let i = 0; i < size; i++) {
+      this.throwQueue.push({
+        delay: i * (stagger[0] + Math.random() * (stagger[1] - stagger[0])),
+        bomb: i === bombSlot,
+      });
     }
   }
 
-  spawnBasket(canvasWidth, canvasHeight) {
-    const { minFruits, maxFruits } = CONFIG.baskets;
-    const count = minFruits + Math.floor(Math.random() * (maxFruits - minFruits + 1));
-    const speedMult = this.getSpeedMultiplier() * 0.95;
-    const baseLaunch = this.physics.randomLaunchParams(canvasWidth, canvasHeight, speedMult);
-    const centerX = canvasWidth * 0.5;
-    const spread = canvasWidth * 0.38;
-
-    for (let i = 0; i < count; i++) {
-      if (this.getActiveCount() >= (this.gameMode.maxActiveEntities || CONFIG.gameplay.maxActiveEntities)) {
-        break;
-      }
-
-      const t = count === 1 ? 0.5 : i / (count - 1);
-      const launch = {
-        ...baseLaunch,
-        x: centerX + (t - 0.5) * spread,
-        vx: baseLaunch.vx + (t - 0.5) * 200,
-        vy: baseLaunch.vy * (0.97 + Math.random() * 0.05),
-        rotationSpeed: baseLaunch.rotationSpeed * (0.8 + Math.random() * 0.4),
-      };
-      this.entities.push(new Fruit(getRandomFruitType(), launch));
-    }
+  startWave() {
+    this.waveStarted = true;
+    this.waveFruitLeft = this.getFruitsPerWave();
+    this.volleyTimer = 0;
+    this.onWaveStart?.(this.wave);
   }
 
   update(dt, canvasWidth, canvasHeight) {
     this.gameElapsed += dt;
-    const maxEntities = this.gameMode.maxActiveEntities || CONFIG.gameplay.maxActiveEntities;
+    const ms = dt * 1000;
 
     this.updateFrenzyBurst(dt, canvasWidth, canvasHeight);
-    this.flushSpawnQueue(canvasWidth, canvasHeight, maxEntities);
+    this.updateThrows(ms, canvasWidth, canvasHeight);
 
-    if (this.getActiveCount() >= maxEntities) {
-      return null;
+    if (this.gameMode.waveBreaks) {
+      this.updateClassic(ms);
+    } else {
+      this.updateContinuous(ms);
     }
+  }
 
-    if (this.gameMode.waveBreaks && this.inWaveBreak) {
-      this.waveBreakTimer -= dt * 1000;
-        if (this.waveBreakTimer <= 0) {
+  updateClassic(ms) {
+    if (this.inWaveBreak) {
+      this.waveBreakTimer -= ms;
+      if (this.waveBreakTimer <= 0) {
         this.inWaveBreak = false;
-        this.fruitsSpawned = 0;
-        this.fruitsToSpawn = this.getFruitsPerWave();
-        this.spawnTimer = 0;
-        if (this.pendingBasket) {
-          this.spawnBasket(canvasWidth, canvasHeight);
-          this.pendingBasket = false;
-        }
-        this.flushSpawnQueue(canvasWidth, canvasHeight, maxEntities);
+        this.wave++;
+        this.startWave();
       }
-      return null;
+      return;
     }
 
-    this.spawnTimer -= dt * 1000;
-    if (this.spawnTimer <= 0) {
-      const limit = this.gameMode.waveBreaks
-        ? this.fruitsToSpawn
-        : Infinity;
-
-      if (this.fruitsSpawned < limit || !this.gameMode.waveBreaks) {
-        this.spawnTimer = this.getSpawnInterval();
-        const entity = this.spawnEntity(canvasWidth, canvasHeight);
-        if (entity) {
-          this.entities.push(entity);
-          this.fruitsSpawned++;
-
-          if (this.gameMode.waveBreaks && this.fruitsSpawned >= this.fruitsToSpawn) {
-            this.startWaveBreak();
-          } else if (!this.gameMode.waveBreaks) {
-            const prevWave = this.wave;
-            this.wave = 1 + Math.floor(this.gameElapsed / 25);
-            if (this.wave > prevWave) {
-              this.maybeScheduleBasket();
-              if (this.pendingBasket) {
-                this.spawnBasket(canvasWidth, canvasHeight);
-                this.pendingBasket = false;
-              }
-            }
-          }
-        } else if (this.getActiveCount() >= maxEntities) {
-          this.enqueueSpawn({});
-        }
-        return entity;
-      }
+    if (!this.waveStarted) {
+      this.volleyTimer -= ms;
+      if (this.volleyTimer <= 0) this.startWave();
+      return;
     }
-    return null;
+
+    if (this.waveFruitLeft > 0) {
+      this.volleyTimer -= ms;
+      if (this.volleyTimer <= 0) {
+        const size = Math.min(this.waveFruitLeft, this.getVolleySize());
+        this.queueVolley(size);
+        this.waveFruitLeft -= size;
+        this.volleyTimer = this.getVolleyGapMs();
+      }
+      return;
+    }
+
+    // Everything thrown: wait until the screen is clear, then take a breath
+    if (this.throwQueue.length === 0 && this.getActiveCount() === 0) {
+      this.inWaveBreak = true;
+      this.waveBreakTimer = this.difficulty.waveBreakMs;
+      this.maybeQueueBasket();
+    }
+  }
+
+  updateContinuous(ms) {
+    const prevWave = this.wave;
+    this.wave = 1 + Math.floor(this.gameElapsed / (CONFIG.waves.continuousWaveSeconds || 15));
+    if (this.wave > prevWave) {
+      this.onWaveStart?.(this.wave);
+      this.maybeQueueBasket();
+    }
+
+    this.volleyTimer -= ms;
+    if (this.volleyTimer <= 0 && this.throwQueue.length === 0) {
+      this.queueVolley(this.getVolleySize());
+      this.volleyTimer = this.getVolleyGapMs();
+    }
+  }
+
+  maybeQueueBasket() {
+    if (!this.gameMode.spawnBaskets) return;
+    this.wavesSinceBasket++;
+    if (this.wavesSinceBasket >= this.nextBasketWave) {
+      this.wavesSinceBasket = 0;
+      this.nextBasketWave = this.rollBasketInterval();
+      const { minFruits, maxFruits } = CONFIG.baskets;
+      this.queueVolley(minFruits + Math.floor(Math.random() * (maxFruits - minFruits + 1)), { basket: true });
+    }
+  }
+
+  updateThrows(ms, canvasWidth, canvasHeight) {
+    for (const t of this.throwQueue) t.delay -= ms;
+    while (
+      this.throwQueue.length > 0 &&
+      this.throwQueue[0].delay <= 0 &&
+      this.getActiveCount() < this.getMaxEntities()
+    ) {
+      const t = this.throwQueue.shift();
+      const entity = this.spawnEntity(canvasWidth, canvasHeight, { bomb: t.bomb });
+      if (entity) this.entities.push(entity);
+    }
   }
 
   spawnEntity(canvasWidth, canvasHeight, options = {}) {
-    const maxEntities = this.gameMode.maxActiveEntities || CONFIG.gameplay.maxActiveEntities;
-    const bypassCap = options.frenzySpawn === true;
-    if (!bypassCap && this.getActiveCount() >= maxEntities) {
-      return null;
+    const launch = this.physics.randomLaunchParams(canvasWidth, canvasHeight);
+    const timeScale = this.getSpeedMultiplier();
+
+    let entity;
+    if (options.bomb) {
+      entity = new Bomb(launch);
+    } else if (
+      !options.forceFruit &&
+      this.gameMode.powerUpChance > 0 &&
+      Math.random() < this.gameMode.powerUpChance
+    ) {
+      entity = new PowerUpBanana(PowerUpBanana.randomType(), launch);
+    } else {
+      entity = new Fruit(getRandomFruitType(), launch);
     }
-
-    const launch = this.physics.randomLaunchParams(
-      canvasWidth,
-      canvasHeight,
-      this.getSpeedMultiplier()
-    );
-
-    if (!options.forceFruit && this.gameMode.spawnBombs && Math.random() < this.getBombChance()) {
-      return new Bomb(launch);
-    }
-
-    if (!options.forceFruit && this.getPowerUpChance() > 0 && Math.random() < this.getPowerUpChance()) {
-      return new PowerUpBanana(PowerUpBanana.randomType(), launch);
-    }
-
-    return new Fruit(getRandomFruitType(), launch);
+    entity.timeScale = timeScale;
+    return entity;
   }
 
-  startWaveBreak() {
-    this.inWaveBreak = true;
-    this.waveBreakTimer = this.difficulty.waveBreakMs;
-    this.wave++;
-    this.maybeScheduleBasket();
-  }
-
-  onEntityRemoved(canvasWidth, canvasHeight) {
-    const maxEntities = this.gameMode.maxActiveEntities || CONFIG.gameplay.maxActiveEntities;
-    this.flushSpawnQueue(canvasWidth, canvasHeight, maxEntities);
-  }
+  // Kept for callers: throws already respect the entity cap
+  onEntityRemoved() {}
 
   getActiveFruits() {
     return this.entities.filter((e) => e.alive && !e.sliced);

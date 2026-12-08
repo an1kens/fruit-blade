@@ -145,6 +145,13 @@ export class UIManager {
 
     this.settingsBtn?.addEventListener('click', () => this.toggleSettingsDrawer());
 
+    this.settingHands = this.root.querySelector('#setting-hands');
+    this.settingHands?.addEventListener('change', (e) => {
+      if (e.target.checked) this.callbacks.enableCamera?.();
+      else this.callbacks.mouseFallback?.();
+      this.closeSettingsDrawer();
+    });
+
     this.settingSensitivity?.addEventListener('input', (e) => {
       this.settings.sensitivity = parseFloat(e.target.value);
       this.saveSettings();
@@ -185,6 +192,11 @@ export class UIManager {
     if (this.settingPerformance) {
       this.settingPerformance.checked = this.settings.performanceMode !== false;
     }
+  }
+
+  /** Keep the hands/mouse switch in step with the current input mode. */
+  setHandsMode(useHands) {
+    if (this.settingHands) this.settingHands.checked = !!useHands;
   }
 
   toggleSettingsDrawer() {
@@ -329,14 +341,17 @@ export class UIManager {
     if (this.gameOverScore) this.gameOverScore.textContent = stats.score;
     if (this.gameOverReason) this.gameOverReason.textContent = stats.reason || '';
     if (this.gameOverDetails) {
+      // Keep it short: score is above; show best + three plain stats
+      const best = stats.isNewHighScore
+        ? 'New best!'
+        : `Best: ${stats.best ?? stats.score}`;
       this.gameOverDetails.innerHTML = `
-        <div class="stats-grid">
-          <div class="stat-item"><span class="stat-label">Mode</span><span class="stat-value">${stats.mode}</span></div>
-          <div class="stat-item"><span class="stat-label">Difficulty</span><span class="stat-value">${stats.difficulty}</span></div>
-          <div class="stat-item"><span class="stat-label">Wave</span><span class="stat-value">${stats.wave}</span></div>
-          <div class="stat-item"><span class="stat-label">Rank</span><span class="stat-value">#${stats.rank || '—'}</span></div>
+        <p class="gameover-best">${best} · ${stats.mode} · ${stats.difficulty}</p>
+        <div class="stats-grid stats-grid-3">
+          <div class="stat-item"><span class="stat-value">${stats.fruitsSliced}</span><span class="stat-label">Fruit sliced</span></div>
+          <div class="stat-item"><span class="stat-value">${stats.bestCombo || 0}</span><span class="stat-label">Best combo</span></div>
+          <div class="stat-item"><span class="stat-value">${stats.wave}</span><span class="stat-label">Wave</span></div>
         </div>
-        ${this.buildBreakdownHtml(stats)}
       `;
     }
     if (this.gameOverBadge) {
