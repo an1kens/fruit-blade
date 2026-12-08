@@ -170,46 +170,35 @@ export class Effects {
     ctx.fillRect(0, 0, width, height);
   }
 
+  /**
+   * Warm dusk backdrop: deep plum at the top fading to a rosy glow at the
+   * bottom, a soft light behind the centre and a darker floor.
+   * Brighter and warmer than before, but dark enough for fruit to pop.
+   */
   drawBackground(ctx, width, height) {
-    const phase = this.bgPhase;
     const grad = ctx.createLinearGradient(0, 0, 0, height);
-    grad.addColorStop(0, `hsl(${220 + Math.sin(phase) * 10}, 45%, 18%)`);
-    grad.addColorStop(0.5, `hsl(${260 + Math.cos(phase * 0.7) * 8}, 40%, 12%)`);
-    grad.addColorStop(1, `hsl(${200 + Math.sin(phase * 0.5) * 6}, 35%, 8%)`);
+    grad.addColorStop(0, '#1d1638');
+    grad.addColorStop(0.55, '#3a1f4d');
+    grad.addColorStop(1, '#6b2f4f');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, width, height);
 
-    // Ambient light rays
-    ctx.save();
-    ctx.globalAlpha = 0.06;
-    for (let i = 0; i < 5; i++) {
-      const x = width * (0.2 + i * 0.15) + Math.sin(phase + i) * 40;
-      const rayGrad = ctx.createLinearGradient(x, 0, x + 60, height);
-      rayGrad.addColorStop(0, '#fff');
-      rayGrad.addColorStop(1, 'transparent');
-      ctx.fillStyle = rayGrad;
-      ctx.fillRect(x - 30, 0, 60, height);
-    }
-    ctx.restore();
+    // Centre glow
+    const glow = ctx.createRadialGradient(
+      width * 0.5, height * 0.55, 0,
+      width * 0.5, height * 0.55, Math.max(width, height) * 0.6
+    );
+    glow.addColorStop(0, 'rgba(255, 170, 120, 0.22)');
+    glow.addColorStop(1, 'rgba(255, 170, 120, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, width, height);
 
-    // Wood cutting board surface at bottom
-    const boardH = 60;
-    const boardGrad = ctx.createLinearGradient(0, height - boardH, 0, height);
-    boardGrad.addColorStop(0, '#5d4037');
-    boardGrad.addColorStop(1, '#3e2723');
-    ctx.fillStyle = boardGrad;
-    ctx.fillRect(0, height - boardH, width, boardH);
-
-    // Wood grain lines
-    ctx.strokeStyle = 'rgba(0,0,0,0.15)';
-    ctx.lineWidth = 1;
-    for (let i = 0; i < 8; i++) {
-      const y = height - boardH + i * 8;
-      ctx.beginPath();
-      ctx.moveTo(0, y);
-      ctx.lineTo(width, y + 2);
-      ctx.stroke();
-    }
+    // Gentle darkening at the very bottom, where fruit fall away
+    const floor = ctx.createLinearGradient(0, height * 0.82, 0, height);
+    floor.addColorStop(0, 'rgba(20, 10, 24, 0)');
+    floor.addColorStop(1, 'rgba(20, 10, 24, 0.55)');
+    ctx.fillStyle = floor;
+    ctx.fillRect(0, height * 0.82, width, height * 0.18);
   }
 
   drawScreenPulse(ctx, width, height) {

@@ -202,10 +202,11 @@ export class UIManager {
       this.trackingStatusBar = this.trackingStatus?.querySelector('.tracking-status-bar > span');
     }
     if (!this.trackingStatus || !status) return;
-    const key = `${status.tone}|${status.text}`;
+    const key = `${status.tone}|${status.text}|${status.hidden ? 1 : 0}`;
     if (key === this._trackingKey) return;
     this._trackingKey = key;
     this.trackingStatus.dataset.tone = status.tone;
+    this.trackingStatus.classList.toggle('hidden', !!status.hidden);
     this.trackingStatus.classList.toggle('is-action', status.action === 'retry');
     if (!this._trackingClickBound) {
       this._trackingClickBound = true;

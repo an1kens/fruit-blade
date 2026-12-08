@@ -837,3 +837,7 @@ html, body {
 .tracking-status.is-action:hover {
   background: rgba(60, 24, 30, 0.92);
 }
+
+.tracking-status.hidden {
+  display: none;
+}

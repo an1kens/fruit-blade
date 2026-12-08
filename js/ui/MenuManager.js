@@ -35,6 +35,9 @@ export class MenuFruit {
     this.compact = config.compact === true;
     this.keyboardFocus = false;
     this.selectionPulse = 0;
+    // Where the label sits: 'below' (default), 'left' or 'right' of the fruit
+    this.labelSide = config.labelSide || 'below';
+    this.hero = config.hero === true;
   }
 }
 
@@ -117,7 +120,7 @@ export class MenuManager {
 
     const scoresPanel = this.panels.find((p) => p.id === 'scores-panel');
     if (scoresPanel) {
-      const maxRows = scoresPanel.entries?.length || entries.length;
+      const maxRows = scoresPanel.maxRows || entries.length;
       scoresPanel.entries = entries.slice(0, maxRows);
       scoresPanel.filterMode = mode;
       scoresPanel.filterDifficulty = difficulty;
@@ -160,174 +163,152 @@ export class MenuManager {
     return next;
   }
 
+  /**
+   * Main menu: one big PLAY fruit in the middle, with Mode on the left and
+   * Difficulty on the right (stacked vertically, labels on the outside).
+   * Narrow / portrait screens stack everything instead.
+   */
   buildMainLayout(width, height, options = {}) {
     const showCalibration = options.showCalibration ?? false;
     const cx = width * 0.5;
-    const marginX = Math.max(16, width * 0.06);
-    const panelW = width - marginX * 2;
-    const bottomPad = Math.max(12, height * 0.03);
-    const compact = height < 720 || width < 420;
-    const sizeScale = compact ? 1.1 : MenuManager.SIZE_SCALE;
-    const menuRadius = (base) => Math.round(base * sizeScale);
-    const modeRadius = menuRadius(compact ? 36 : 40);
-    const spread = Math.min(
-      Math.max(width * 0.19, modeRadius * 2 + 24),
-      panelW * 0.28
-    );
+    const compact = height < 640 || width < 420;
+    const titleY = compact ? 40 : 54;
+    const headerBottom = titleY + (compact ? 44 : 58);
+    const bottomReserve = compact ? 40 : 52; // tracking badge + daily goal
+    const top = headerBottom;
+    const bottom = height - bottomReserve;
+    const availH = Math.max(200, bottom - top);
+    const wide = width >= 720 && width / height > 1.15;
 
-    const bestScoreLine = 28;
-    const titleBlock = compact ? 44 : 52;
-    const calBlock = showCalibration ? (compact ? 78 : 92) : 0;
-    const headerBottom = bestScoreLine + titleBlock + calBlock + (compact ? 6 : 10);
-
-    this.layoutMeta = {
-      showCalibration,
-      calibrationRingY: showCalibration ? bestScoreLine + titleBlock + (compact ? 38 : 46) : null,
-      headerBottom,
-      compact,
-    };
-
-    const panelGap = compact ? 10 : 14;
-    const panelHeader = compact ? 22 : 28;
-    const panelPad = compact ? 28 : 32;
-
-    const modeFoot = this.chipFootprint(modeRadius, compact ? 4 : 6, true);
-    const modePanelTop = headerBottom;
-    const modePanelH = modeFoot + panelPad;
-
-    this.panels.push({
-      id: 'mode-panel',
-      x: marginX,
-      y: modePanelTop,
-      w: panelW,
-      h: modePanelH,
-      label: 'CHOOSE MODE',
-    });
-
-    const modeY = modePanelTop + panelHeader + modeFoot / 2;
     const modes = [
-      { type: 'apple', label: 'Classic', sublabel: 'Waves', action: 'mode', value: 'classic', x: cx - spread },
-      { type: 'orange', label: 'Arcade', sublabel: '60 seconds', action: 'mode', value: 'arcade', x: cx },
-      { type: 'peach', label: 'Zen', sublabel: '90s, no bombs', action: 'mode', value: 'zen', x: cx + spread },
+      { type: 'apple', label: 'Classic', sublabel: 'Waves · lives', value: 'classic' },
+      { type: 'kiwi', label: 'Arcade', sublabel: '60 seconds', value: 'arcade' },
+      { type: 'peach', label: 'Zen', sublabel: '90s · no bombs', value: 'zen' },
     ];
-
-    for (const m of modes) {
-      this.fruits.push(
-        new MenuFruit({
-          ...m,
-          actionValue: m.value,
-          y: modeY,
-          group: 'mode',
-          panel: 'mode-panel',
-          radius: modeRadius,
-        })
-      );
-    }
-
-    const diffRadius = menuRadius(compact ? 32 : 36);
-    const hardRadius = menuRadius(compact ? 36 : 40);
-    const diffFoot = this.chipFootprint(hardRadius, compact ? 3 : 4, true);
-    const diffPanelTop = modePanelTop + modePanelH + panelGap;
-    const diffPanelH = diffFoot + panelPad - 4;
-
-    this.panels.push({
-      id: 'diff-panel',
-      x: marginX,
-      y: diffPanelTop,
-      w: panelW,
-      h: diffPanelH,
-      label: 'DIFFICULTY',
-    });
-
-    const diffY = diffPanelTop + panelHeader - 2 + diffFoot / 2;
     const diffs = [
-      { type: 'strawberry', label: 'Easy', sublabel: '5 lives', action: 'difficulty', value: 'easy', x: cx - spread, radius: diffRadius },
-      { type: 'mango', label: 'Medium', sublabel: '3 lives', action: 'difficulty', value: 'medium', x: cx, radius: diffRadius },
-      { type: 'watermelon', label: 'Hard', sublabel: 'Bombs = game over', action: 'difficulty', value: 'hard', x: cx + spread, radius: hardRadius },
+      { type: 'strawberry', label: 'Easy', sublabel: '5 lives', value: 'easy' },
+      { type: 'mango', label: 'Medium', sublabel: '3 lives', value: 'medium' },
+      { type: 'watermelon', label: 'Hard', sublabel: 'Bombs end it', value: 'hard' },
     ];
 
-    for (const d of diffs) {
-      this.fruits.push(
-        new MenuFruit({
-          ...d,
-          actionValue: d.value,
-          y: diffY,
-          group: 'difficulty',
-          panel: 'diff-panel',
-        })
-      );
+    const columns = [];
+    let play;
+    let scores;
+
+    if (wide) {
+      const playR = Math.round(Math.max(40, Math.min(availH * 0.2, width * 0.075, 92)));
+      const optR = Math.round(Math.max(26, Math.min(availH * 0.075, 38)));
+      const scoresR = Math.round(optR * 0.8);
+
+      // Centre column: PLAY + its label, then Scores below
+      // PLAY + its two text lines (label sits ~r+38 below centre, sub +20)
+      const playBlock = playR * 2 + 74;
+      const scoresBlock = scoresR * 2 + 34;
+      const gap = Math.max(12, Math.min(28, availH * 0.04));
+      const centerTop = top + Math.max(0, (availH - playBlock - gap - scoresBlock) / 2);
+      play = { x: cx, y: centerTop + playR + 6, r: playR };
+      scores = { x: cx, y: centerTop + playBlock + gap + scoresR, r: scoresR };
+
+      // Side columns: 3 options each, centred on PLAY
+      const headerH = 26;
+      const rowGap = Math.min((availH - headerH) / 3, optR * 2 + 40);
+      const colOffset = Math.min(width * 0.27, playR + optR + 190);
+      const firstY = top + headerH + Math.max(optR + 8, (availH - headerH - rowGap * 3) / 2 + rowGap / 2);
+
+      const addColumn = (items, group, x, side, header) => {
+        columns.push({ x, y: firstY - optR - 22, text: header, align: side === 'left' ? 'right' : 'left', fruitX: x });
+        items.forEach((it, i) => {
+          this.fruits.push(new MenuFruit({
+            ...it,
+            action: group,
+            actionValue: it.value,
+            x,
+            y: firstY + i * rowGap,
+            group,
+            radius: optR,
+            bobAmp: 3,
+            labelSide: side,
+          }));
+        });
+      };
+      addColumn(modes, 'mode', cx - colOffset, 'left', 'MODE');
+      addColumn(diffs, 'difficulty', cx + colOffset, 'right', 'DIFFICULTY');
+    } else {
+      // Stacked: PLAY, then a row of modes, a row of difficulties, Scores
+      const playR = Math.round(Math.max(48, Math.min(availH * 0.13, width * 0.16, 80)));
+      const optR = Math.round(Math.max(22, Math.min(width * 0.075, availH * 0.055, 34)));
+      const rowBlock = optR * 2 + 56;
+      const playBlock = playR * 2 + 50;
+      const scoresR = Math.round(optR * 0.8);
+      const scoresBlock = scoresR * 2 + 36;
+      const total = playBlock + rowBlock * 2 + scoresBlock;
+      const gap = Math.max(4, (availH - total) / 4);
+      let y = top + gap;
+      play = { x: cx, y: y + playR + 4, r: playR };
+      y += playBlock + gap;
+      const spread = Math.min(width * 0.3, optR * 2 + 70);
+
+      const addRow = (items, group, header) => {
+        const rowY = y + 22 + optR;
+        columns.push({ x: cx, y: y + 10, text: header, align: 'center' });
+        items.forEach((it, i) => {
+          this.fruits.push(new MenuFruit({
+            ...it,
+            action: group,
+            actionValue: it.value,
+            x: cx + (i - 1) * spread,
+            y: rowY,
+            group,
+            radius: optR,
+            bobAmp: 2,
+            compact: true,
+          }));
+        });
+        y += rowBlock + gap;
+      };
+      addRow(modes, 'mode', 'MODE');
+      addRow(diffs, 'difficulty', 'DIFFICULTY');
+      scores = { x: cx, y: y + scoresR, r: scoresR };
     }
-
-    const playRadius = menuRadius(compact ? 44 : 50);
-    const lbRadius = menuRadius(compact ? 30 : 34);
-    const actionFoot = Math.max(
-      this.chipFootprint(playRadius, compact ? 4 : 6, true),
-      this.chipFootprint(lbRadius, compact ? 3 : 4, true)
-    );
-    const actionTop = diffPanelTop + diffPanelH + panelGap;
-    const actionPanelH = actionFoot + panelPad - 4;
-
-    this.panels.push({
-      id: 'action-panel',
-      x: marginX,
-      y: actionTop,
-      w: panelW,
-      h: actionPanelH,
-      label: 'READY?',
-    });
-
-    const actionY = actionTop + panelHeader - 2 + actionFoot / 2;
-    const actionSpread = Math.min(spread * 0.82, panelW * 0.21);
 
     this.fruits.push(
       new MenuFruit({
-        type: 'pineapple',
-        label: 'Scores',
-        sublabel: 'Leaderboard',
-        action: 'leaderboard',
-        actionValue: null,
-        x: cx - actionSpread,
-        y: actionY,
-        group: 'nav',
-        panel: 'action-panel',
-        radius: lbRadius,
-        bobAmp: 4,
-        compact: true,
-      }),
-      new MenuFruit({
-        type: 'banana',
+        type: 'orange',
         label: 'PLAY',
         sublabel: 'Slice to start',
         action: 'play',
         actionValue: null,
-        x: cx + actionSpread,
-        y: actionY,
+        x: play.x,
+        y: play.y,
         group: 'nav',
-        panel: 'action-panel',
-        radius: playRadius,
-        bobAmp: 6,
+        radius: play.r,
+        bobAmp: 5,
+        hero: true,
+      }),
+      new MenuFruit({
+        type: 'pineapple',
+        label: 'Scores',
+        sublabel: '',
+        action: 'leaderboard',
+        actionValue: null,
+        x: scores.x,
+        y: scores.y,
+        group: 'nav',
+        radius: scores.r,
+        bobAmp: 2,
+        compact: true,
       })
     );
 
-    const contentBottom = Math.max(
-      ...this.panels.map((p) => p.y + p.h),
-      ...this.fruits.map((f) => f.baseY + f.radius + 24)
-    );
-    if (contentBottom > height - bottomPad) {
-      const shift = Math.min(
-        contentBottom - (height - bottomPad),
-        headerBottom - bestScoreLine - 8
-      );
-      if (shift > 0) {
-        for (const panel of this.panels) panel.y -= shift;
-        for (const fruit of this.fruits) {
-          fruit.baseY -= shift;
-          fruit.y -= shift;
-        }
-        this.layoutMeta.headerBottom -= shift;
-        if (this.layoutMeta.calibrationRingY) this.layoutMeta.calibrationRingY -= shift;
-      }
-    }
+    this.layoutMeta = {
+      showCalibration,
+      titleY,
+      headerBottom,
+      compact,
+      wide,
+      columns,
+      play,
+    };
   }
 
   chipFootprint(radius, bobAmp = 0, sublabel = false) {
@@ -337,85 +318,70 @@ export class MenuManager {
     return radius * 2 + bobAmp * 2 + ring + label + sub;
   }
 
+  /**
+   * High scores: a centred list, and one row of controls under it
+   * (cycle mode, cycle difficulty, back). Fruit labels say what each does.
+   */
   buildLeaderboardLayout(width, height) {
     const cx = width * 0.5;
-    const marginX = Math.max(16, width * 0.06);
-    const marginY = Math.max(12, height * 0.02);
-    const panelW = width - marginX * 2;
-    const headerReserve = Math.min(100, height * 0.13);
+    const compact = height < 640;
+    const listW = Math.min(620, width - Math.max(32, width * 0.08));
+    const listX = cx - listW / 2;
+    const top = compact ? 78 : 96;
+    const bottomReserve = compact ? 40 : 52;
 
-    const backRadius = this.menuRadius(34);
-    const backFoot = this.chipFootprint(backRadius, 3, true);
-    const backCenterY = height - marginY - backFoot / 2;
+    const r = Math.round(compact ? 28 : 34);
+    const controlsY = height - bottomReserve - r - 44;
+    const lineH = compact ? 34 : 40;
+    const listMaxH = controlsY - r - 28 - top;
+    const maxRows = Math.max(3, Math.min(10, Math.floor((listMaxH - 48) / lineH)));
+    const entries = this.leaderboardEntries.slice(0, maxRows);
+    const listH = Math.max(140, 48 + Math.max(entries.length, 2) * lineH);
 
-    const filterBlockH = 52;
-    const filterTop = backCenterY - backFoot / 2 - 18 - filterBlockH;
-    const scoresTop = headerReserve + 8;
-    const scoresH = Math.max(120, filterTop - scoresTop - 14);
-    const innerListH = scoresH - 44;
-    const lineH = 30;
-    const maxRows = Math.max(8, Math.min(10, Math.floor(innerListH / lineH)));
-
-    const modeLabel = (this.leaderboardFilterMode || 'classic').charAt(0).toUpperCase()
-      + (this.leaderboardFilterMode || 'classic').slice(1);
-    const diffLabel = (this.leaderboardFilterDifficulty || 'medium').charAt(0).toUpperCase()
-      + (this.leaderboardFilterDifficulty || 'medium').slice(1);
+    this.layoutMeta = { step: 'leaderboard', compact };
 
     this.panels.push({
       id: 'scores-panel',
-      x: marginX,
-      y: scoresTop,
-      w: panelW,
-      h: scoresH,
-      label: 'HIGH SCORES',
-      entries: this.leaderboardEntries.slice(0, maxRows),
+      x: listX,
+      y: top,
+      w: listW,
+      h: Math.min(listH, listMaxH),
+      label: 'TOP SCORES',
+      entries,
+      maxRows,
       filterMode: this.leaderboardFilterMode,
       filterDifficulty: this.leaderboardFilterDifficulty,
       lineH,
     });
 
-    this.panels.push({
-      id: 'filter-panel',
-      x: marginX,
-      y: filterTop,
-      w: panelW,
-      h: filterBlockH,
-      label: 'FILTER',
-      pills: [
-        { label: 'Mode', value: modeLabel, x: marginX + 14, y: filterTop + 30 },
-        { label: 'Difficulty', value: diffLabel, x: marginX + panelW / 2 + 8, y: filterTop + 30 },
-      ],
-    });
-
-    const pillSpread = Math.min(panelW * 0.22, 120);
-    const pillY = filterTop + 22;
+    const modeLabel = this.formatFilterLabel(this.leaderboardFilterMode, 'classic');
+    const diffLabel = this.formatFilterLabel(this.leaderboardFilterDifficulty, 'medium');
+    const spread = Math.min(width * 0.26, 170);
 
     this.fruits.push(
       new MenuFruit({
-        type: 'orange',
+        type: 'kiwi',
         label: modeLabel,
-        sublabel: 'Slice to cycle',
+        sublabel: 'Slice: next mode',
         action: 'lb-cycle-mode',
         actionValue: null,
-        x: cx - pillSpread,
-        y: pillY,
+        x: cx - spread,
+        y: controlsY,
         group: 'lb-cycle',
-        panel: 'filter-panel',
-        radius: this.menuRadius(28),
+        radius: r,
         bobAmp: 2,
         compact: true,
       }),
       new MenuFruit({
         type: 'mango',
         label: diffLabel,
-        sublabel: 'Slice to cycle',
+        sublabel: 'Slice: next difficulty',
         action: 'lb-cycle-diff',
         actionValue: null,
-        x: cx + pillSpread,
-        y: pillY,
+        x: cx,
+        y: controlsY,
         group: 'lb-cycle',
-        panel: 'filter-panel',
-        radius: this.menuRadius(28),
+        radius: r,
         bobAmp: 2,
         compact: true,
       }),
@@ -425,11 +391,11 @@ export class MenuManager {
         sublabel: 'Main menu',
         action: 'back',
         actionValue: 'main',
-        x: cx,
-        y: backCenterY,
+        x: cx + spread,
+        y: controlsY,
         group: 'nav',
-        radius: backRadius,
-        bobAmp: 3,
+        radius: r,
+        bobAmp: 2,
         compact: true,
       })
     );
@@ -570,7 +536,8 @@ export class MenuManager {
   updateKeyboardFocus() {
     const active = this.getActiveFruits();
     for (const f of this.fruits) f.keyboardFocus = false;
-    if (active.length) {
+    // Only show a focus ring once the arrow keys have been used
+    if (this.keyboardActive && active.length) {
       this.keyboardIndex = Math.min(this.keyboardIndex, active.length - 1);
       active[this.keyboardIndex].keyboardFocus = true;
     }
@@ -579,6 +546,7 @@ export class MenuManager {
   moveKeyboardFocus(delta) {
     const active = this.getActiveFruits();
     if (!active.length) return null;
+    this.keyboardActive = true;
     this.keyboardIndex = (this.keyboardIndex + delta + active.length) % active.length;
     this.updateKeyboardFocus();
     return active[this.keyboardIndex];

@@ -54,65 +54,103 @@ export class FruitRenderer {
    * Menu fruit with label and selection glow.
    */
   drawMenuFruit(ctx, menuFruit) {
-    const { x, y, radius, rotation, selected, label, sublabel, compact } = menuFruit;
+    const { x, y, radius, rotation, selected, label, sublabel, compact, labelSide, hero } = menuFruit;
     const isChoice = menuFruit.group === 'mode' || menuFruit.group === 'difficulty';
-    const ringPad = compact ? 6 : 10;
-    const labelGap = compact ? 14 : 22;
-    const sublabelGap = compact ? 28 : 40;
+    const focus = menuFruit.keyboardFocus;
+    const locked = menuFruit.locked === true;
+    const ringPad = compact ? 6 : 8;
     const pulseT = menuFruit.selectionPulse
       ? Math.max(0, (menuFruit.selectionPulse - performance.now()) / 450)
       : 0;
+    const body = '"Nunito Sans", "Segoe UI", sans-serif';
+    const display = '"Fredoka", "Segoe UI", sans-serif';
 
     ctx.save();
-    if (isChoice && !selected && !menuFruit.keyboardFocus) {
-      ctx.globalAlpha = 0.52;
+
+    // Soft glow disc behind the hero (PLAY) fruit so it reads as the main action
+    if (hero && !locked) {
+      const glow = ctx.createRadialGradient(x, y, radius * 0.4, x, y, radius * 1.9);
+      glow.addColorStop(0, 'rgba(255, 213, 79, 0.32)');
+      glow.addColorStop(1, 'rgba(255, 213, 79, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(x, y, radius * 1.9, 0, Math.PI * 2);
+      ctx.fill();
     }
 
-    if (selected || menuFruit.keyboardFocus) {
+    if (selected || focus) {
       ctx.save();
-      const ringColor = menuFruit.keyboardFocus ? '#69f0ae' : '#ffeb3b';
+      const ringColor = focus ? '#69f0ae' : '#ffd54f';
+      ctx.fillStyle = focus ? 'rgba(105, 240, 174, 0.14)' : 'rgba(255, 213, 79, 0.16)';
+      ctx.beginPath();
+      ctx.arc(x, y, radius + ringPad, 0, Math.PI * 2);
+      ctx.fill();
       ctx.strokeStyle = ringColor;
-      ctx.lineWidth = compact ? 3.5 : 5;
+      ctx.lineWidth = compact ? 3 : 4;
       ctx.shadowColor = ringColor;
-      ctx.shadowBlur = compact ? 12 : 22;
+      ctx.shadowBlur = 14;
       ctx.beginPath();
       ctx.arc(x, y, radius + ringPad + pulseT * 6, 0, Math.PI * 2);
       ctx.stroke();
-
-      if (selected) {
-        ctx.fillStyle = 'rgba(255, 235, 102, 0.18)';
-        ctx.beginPath();
-        ctx.arc(x, y, radius + ringPad - 2, 0, Math.PI * 2);
-        ctx.fill();
-      }
       ctx.restore();
-    } else if (pulseT > 0) {
-      ctx.strokeStyle = 'rgba(255, 235, 102, 0.65)';
-      ctx.lineWidth = 3;
+    } else if (isChoice) {
+      // Unselected options get a faint outline so they still read as buttons
+      ctx.strokeStyle = 'rgba(255, 250, 245, 0.14)';
+      ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(x, y, radius + ringPad + pulseT * 8, 0, Math.PI * 2);
+      ctx.arc(x, y, radius + ringPad, 0, Math.PI * 2);
       ctx.stroke();
+      if (pulseT > 0) {
+        ctx.strokeStyle = `rgba(255, 213, 79, ${pulseT})`;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(x, y, radius + ringPad + pulseT * 8, 0, Math.PI * 2);
+        ctx.stroke();
+      }
     }
 
+    ctx.save();
+    if ((isChoice && !selected && !focus) || locked) ctx.globalAlpha = locked ? 0.45 : 0.7;
     this.drawFruit(ctx, { ...menuFruit, x, y, rotation });
+    ctx.restore();
 
-    ctx.textAlign = 'center';
-    ctx.shadowColor = 'rgba(0,0,0,0.8)';
-    ctx.shadowBlur = 4;
-    ctx.fillStyle = selected ? '#ffeb3b' : '#fff';
-    ctx.font = `bold ${compact ? 13 : 15}px "Nunito Sans", "Segoe UI", sans-serif`;
-    ctx.fillText(label, x, y + radius + labelGap);
-    if (sublabel) {
-      ctx.font = `14px "Nunito Sans", "Segoe UI", sans-serif`;
-      ctx.fillStyle = selected ? 'rgba(255,235,102,0.85)' : 'rgba(255,255,255,0.75)';
-      ctx.fillText(sublabel, x, y + radius + sublabelGap);
+    if (locked) {
+      ctx.restore();
+      return; // the calibration ring + status replace PLAY's label
     }
 
-    if (selected && isChoice) {
-      ctx.font = `bold ${compact ? 11 : 12}px "Nunito Sans", sans-serif`;
-      ctx.fillStyle = '#ffeb3b';
-      ctx.shadowBlur = 6;
-      ctx.fillText('SELECTED', x, y - radius - (compact ? 10 : 14));
+    ctx.shadowColor = 'rgba(0,0,0,0.75)';
+    ctx.shadowBlur = 6;
+    const labelColor = selected ? '#ffd54f' : '#fffaf5';
+    const subColor = selected ? 'rgba(255, 213, 79, 0.9)' : 'rgba(255, 250, 245, 0.72)';
+
+    if (labelSide === 'left' || labelSide === 'right') {
+      const dir = labelSide === 'left' ? -1 : 1;
+      const tx = x + dir * (radius + ringPad + 16);
+      ctx.textAlign = labelSide === 'left' ? 'right' : 'left';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = labelColor;
+      ctx.font = `600 ${compact ? 18 : 22}px ${display}`;
+      ctx.fillText(label, tx, sublabel ? y - 10 : y);
+      if (sublabel) {
+        ctx.font = `600 14px ${body}`;
+        ctx.fillStyle = subColor;
+        ctx.fillText(sublabel, tx, y + 13);
+      }
+    } else {
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'alphabetic';
+      const labelY = y + radius + ringPad + (hero ? 30 : 20);
+      ctx.fillStyle = hero ? '#fff' : labelColor;
+      ctx.font = hero
+        ? `700 ${Math.round(Math.max(24, radius * 0.38))}px ${display}`
+        : `600 ${compact ? 15 : 17}px ${display}`;
+      ctx.fillText(label, x, labelY);
+      if (sublabel) {
+        ctx.font = `600 ${hero ? 14 : 13}px ${body}`;
+        ctx.fillStyle = hero ? 'rgba(255, 250, 245, 0.8)' : subColor;
+        ctx.fillText(sublabel, x, labelY + (hero ? 20 : 17));
+      }
     }
 
     ctx.restore();

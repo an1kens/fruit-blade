@@ -81,7 +81,10 @@ export class Game {
     this.tutorialStep0Since = 0;
     this.onboardingPhase = null;
     this.handLostSince = 0;
-    this.usePointerFallback = false;
+    // Read the saved input mode first: applyUiSettings() below may start the
+    // camera, and in mouse mode a blocked camera must not show an error
+    this.usePointerFallback = !!localStorage.getItem('fruitBlade_cameraSkipped');
+    this.handTracker.enablePointerFallback = this.usePointerFallback;
     this.bootFailed = false;
     this._resizeRaf = null;
     this.menuSelectLocked = false;
@@ -313,7 +316,10 @@ export class Game {
     // Keep the hand-tracking badge current (also during boot, when the game
     // loop isn't running yet)
     setInterval(() => {
-      this.ui.setTrackingStatus?.(this.getTrackingStatus());
+      const status = this.getTrackingStatus();
+      // During play, only show the badge when something needs attention
+      status.hidden = this.state === GAME_STATES.PLAYING && (status.tone === 'ok' || status.tone === 'off');
+      this.ui.setTrackingStatus?.(status);
       this.healHandTracking();
     }, 200);
     this.ui.on?.('trackingRetry', () => this.retryHandTracking());
@@ -1198,7 +1204,8 @@ export class Game {
 
   refreshLeaderboardEntries() {
     const filter = this.menuManager.getLeaderboardFilter();
-    const entries = this.highScores.getFiltered(filter.mode, filter.difficulty);
+    // Games that ended on 0 aren't worth a leaderboard row
+    const entries = this.highScores.getFiltered(filter.mode, filter.difficulty).filter((e) => e.score > 0);
     if (this.menuManager.getStep() === 'leaderboard' && this.menuManager.panels.length) {
       this.menuManager.updateLeaderboardInPlace(
         entries,

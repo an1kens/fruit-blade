@@ -147,7 +147,9 @@ export class Renderer {
 
     // Menu fruits (sliceable options)
     if (state.isMenu && state.menuFruits) {
+      const playLocked = !state.calibrated && !state.usePointerFallback;
       for (const mf of state.menuFruits) {
+        mf.locked = mf.action === 'play' && playLocked;
         if (mf.alive && !mf.sliced) {
           ctx.save();
           ctx.shadowColor = fruitShadow.shadowColor;
@@ -207,9 +209,10 @@ export class Renderer {
       if (panel.filterMode && panel.filterDifficulty) {
         const modeLabel = panel.filterMode.charAt(0).toUpperCase() + panel.filterMode.slice(1);
         const diffLabel = panel.filterDifficulty.charAt(0).toUpperCase() + panel.filterDifficulty.slice(1);
-        panelTitle = `${panel.label} · ${modeLabel} · ${diffLabel}`;
+        panelTitle = `${panel.label}  ·  ${modeLabel} · ${diffLabel}`;
       }
-      ctx.fillText(panelTitle, panel.x + 14, panel.y + 18);
+      ctx.font = `800 12px ${TOKENS.fontBody}`;
+      ctx.fillText(panelTitle, panel.x + 20, panel.y + 24);
 
       if (panel.id === 'filter-panel' && panel.pills) {
         ctx.fillStyle = 'rgba(255, 250, 245, 0.35)';
@@ -271,64 +274,68 @@ export class Renderer {
     }
   }
 
+  /** One line per score: rank, score, then wave + date in muted text. */
   drawLeaderboardEntries(ctx, panel) {
     const entries = panel.entries || [];
-    const padX = panel.x + 16;
-    const contentW = panel.w - 32;
-    const startY = panel.y + 40;
-    const scoreColX = panel.x + panel.w - 16;
+    const padX = panel.x + 20;
+    const right = panel.x + panel.w - 20;
+    const startY = panel.y + 44;
+    const lineH = panel.lineH || 40;
+    const medals = ['#ffd54f', '#e0e0e0', '#ffab76'];
 
-    ctx.textAlign = 'left';
-    ctx.shadowColor = 'rgba(0,0,0,0.5)';
-    ctx.shadowBlur = 4;
+    ctx.save();
+    ctx.textBaseline = 'middle';
+    ctx.shadowColor = 'rgba(0,0,0,0.4)';
+    ctx.shadowBlur = 3;
 
     if (!entries.length) {
-      ctx.fillStyle = 'rgba(255,255,255,0.55)';
-      ctx.font = `15px ${TOKENS.fontBody}`;
-      ctx.fillText('No scores yet — be the first!', padX, startY + 24);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(255,250,245,0.7)';
+      ctx.font = `600 16px ${TOKENS.fontBody}`;
+      ctx.fillText('No scores yet — slice Back and play a round!', panel.x + panel.w / 2, startY + 34);
+      ctx.restore();
       return;
     }
 
-    const lineH = panel.lineH || Math.min(34, (panel.h - 52) / entries.length);
-
     for (let i = 0; i < entries.length; i++) {
       const e = entries[i];
-      const y = startY + i * lineH;
-      const isTop = i < 3;
-      const mode = e.modeLabel || e.mode || '—';
-      const diff = e.difficultyLabel || e.difficulty || '—';
-      const date = e.date ? new Date(e.date).toLocaleDateString() : '';
+      const cy = startY + i * lineH + lineH / 2;
 
-      ctx.fillStyle = isTop ? '#ffeb3b' : 'rgba(255,255,255,0.9)';
-      ctx.font = `bold ${isTop ? 16 : 14}px ${TOKENS.fontBody}`;
-      ctx.fillText(`#${i + 1}`, padX, y + 12);
-
-      ctx.fillStyle = '#fff';
-      ctx.font = `bold ${isTop ? 18 : 16}px ${TOKENS.fontDisplay}`;
-      ctx.textAlign = 'right';
-      ctx.fillText(`${e.score}`, scoreColX, y + 12);
-
-      ctx.textAlign = 'left';
-      ctx.fillStyle = 'rgba(255,255,255,0.5)';
-      ctx.font = `12px ${TOKENS.fontBody}`;
-      const meta = `${mode} · ${diff} · Wave ${e.wave || '?'}`;
-      ctx.fillText(meta, padX + 30, y + 26);
-      if (date) {
-        ctx.fillStyle = 'rgba(255,255,255,0.35)';
-        ctx.textAlign = 'right';
-        ctx.fillText(date, scoreColX, y + 26);
-        ctx.textAlign = 'left';
-      }
-
-      if (i < entries.length - 1) {
-        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-        ctx.lineWidth = 1;
+      if (i % 2 === 0) {
+        ctx.fillStyle = 'rgba(255,250,245,0.04)';
         ctx.beginPath();
-        ctx.moveTo(padX, y + lineH - 3);
-        ctx.lineTo(padX + contentW, y + lineH - 3);
-        ctx.stroke();
+        ctx.roundRect(panel.x + 8, cy - lineH / 2 + 2, panel.w - 16, lineH - 4, 10);
+        ctx.fill();
       }
+
+      // Rank badge
+      ctx.textAlign = 'center';
+      if (i < 3) {
+        ctx.fillStyle = medals[i];
+        ctx.beginPath();
+        ctx.arc(padX + 12, cy, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#2a1830';
+      } else {
+        ctx.fillStyle = 'rgba(255,250,245,0.6)';
+      }
+      ctx.font = `800 13px ${TOKENS.fontBody}`;
+      ctx.fillText(`${i + 1}`, padX + 12, cy + 1);
+
+      // Score
+      ctx.textAlign = 'left';
+      ctx.fillStyle = i === 0 ? '#ffd54f' : '#fffaf5';
+      ctx.font = `600 ${i === 0 ? 22 : 19}px ${TOKENS.fontDisplay}`;
+      ctx.fillText(`${e.score}`, padX + 38, cy + 1);
+
+      // Wave + date
+      ctx.textAlign = 'right';
+      ctx.fillStyle = 'rgba(255,250,245,0.55)';
+      ctx.font = `600 13px ${TOKENS.fontBody}`;
+      const date = e.date ? new Date(e.date).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : '';
+      ctx.fillText([e.wave ? `Wave ${e.wave}` : '', date].filter(Boolean).join('  ·  '), right, cy + 1);
     }
+    ctx.restore();
   }
 
   drawGradientTitle(ctx, text, x, y, fontSize = 40) {
@@ -340,63 +347,85 @@ export class Renderer {
     grad.addColorStop(0, TOKENS.ctaGradientStart);
     grad.addColorStop(0.55, '#ff9800');
     grad.addColorStop(1, TOKENS.ctaGradientEnd);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = Math.max(4, fontSize * 0.14);
+    ctx.strokeStyle = '#3a1838';
+    ctx.shadowColor = 'rgba(0,0,0,0.5)';
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetY = 3;
+    ctx.strokeText(text, x, y);
+    ctx.shadowColor = 'transparent';
     ctx.fillStyle = grad;
-    ctx.shadowColor = 'rgba(0,0,0,0.6)';
-    ctx.shadowBlur = 8;
     ctx.fillText(text, x, y);
     ctx.restore();
   }
 
-  drawCalibrationRing(ctx, state, centerX, centerY) {
-    const ringSize = 88;
-    const radius = ringSize / 2;
-    const progress = state.calibrationProgress || 0;
+  /** Progress ring around the (locked) PLAY fruit while we wait for a hand. */
+  drawCalibrationRing(ctx, state, centerX, centerY, fruitRadius = 44) {
+    const radius = fruitRadius + 16;
+    // Only fill while a hand is actually in view, so it never looks "done" by itself
+    const progress = (state.calibrationHandCount ?? 0) > 0 ? (state.calibrationProgress || 0) : 0;
     const lineW = 6;
 
     ctx.save();
-    ctx.strokeStyle = 'rgba(255, 250, 245, 0.12)';
+    ctx.strokeStyle = 'rgba(255, 250, 245, 0.16)';
     ctx.lineWidth = lineW;
+    ctx.setLineDash([4, 8]);
     ctx.beginPath();
-    ctx.arc(centerX, centerY, radius - lineW / 2, 0, Math.PI * 2);
+    ctx.arc(centerX, centerY, radius, 0, Math.PI * 2);
     ctx.stroke();
+    ctx.setLineDash([]);
 
     if (progress > 0) {
-      const arcGrad = ctx.createLinearGradient(centerX - radius, centerY, centerX + radius, centerY);
-      arcGrad.addColorStop(0, TOKENS.feedbackSuccess);
-      arcGrad.addColorStop(1, TOKENS.textAccent);
-      ctx.strokeStyle = arcGrad;
+      ctx.strokeStyle = TOKENS.feedbackSuccess;
       ctx.lineCap = 'round';
+      ctx.shadowColor = TOKENS.feedbackSuccess;
+      ctx.shadowBlur = 12;
       ctx.beginPath();
-      ctx.arc(
-        centerX,
-        centerY,
-        radius - lineW / 2,
-        -Math.PI / 2,
-        -Math.PI / 2 + Math.PI * 2 * progress
-      );
+      ctx.arc(centerX, centerY, radius, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
       ctx.stroke();
+      ctx.shadowBlur = 0;
     }
 
-    const iconSize = 24;
-    const iconX = centerX - iconSize / 2;
-    const iconY = centerY - iconSize / 2;
-    if (!this.drawIcon(ctx, 'hand', iconX, iconY, iconSize)) {
-      ctx.font = '22px sans-serif';
+    const iconSize = Math.round(fruitRadius * 0.6);
+    if (!this.drawIcon(ctx, 'hand', centerX - iconSize / 2, centerY - iconSize / 2, iconSize)) {
+      ctx.font = `${iconSize}px sans-serif`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('✋', centerX, centerY);
     }
 
-    ctx.font = FONT.label;
     ctx.textAlign = 'center';
-    ctx.fillStyle = state.calibrated ? TOKENS.feedbackSuccess : 'rgba(255,250,245,0.75)';
-    ctx.fillText(state.calibrationStatus || '', centerX, centerY + radius + 18);
+    ctx.textBaseline = 'alphabetic';
+    ctx.shadowColor = 'rgba(0,0,0,0.75)';
+    ctx.shadowBlur = 6;
+    ctx.fillStyle = '#fffaf5';
+    ctx.font = `600 ${Math.round(Math.max(18, fruitRadius * 0.26))}px ${TOKENS.fontDisplay}`;
+    ctx.fillText('Show your hand', centerX, centerY + radius + 28);
+    ctx.font = `600 13px ${TOKENS.fontBody}`;
+    ctx.fillStyle = TOKENS.hudMuted;
+    ctx.fillText(state.calibrationStatus || 'Hold it up to the camera', centerX, centerY + radius + 48);
+    ctx.restore();
+  }
 
-    if (!state.calibrated && (state.trackingMaxHands ?? 1) > 1 && (state.calibrationHandCount ?? 0) <= 1) {
-      ctx.font = `12px ${TOKENS.fontBody}`;
-      ctx.fillStyle = TOKENS.hudMuted;
-      ctx.fillText('Either hand works — show one or both', centerX, centerY + radius + 36);
-    }
+  /** Small rounded label used for the header info line and daily goal. */
+  drawInfoPill(ctx, text, x, y, { align = 'center', color = TOKENS.hudPrimary, font = `600 14px ${TOKENS.fontBody}` } = {}) {
+    ctx.save();
+    ctx.font = font;
+    const w = ctx.measureText(text).width + 28;
+    const h = 30;
+    const left = align === 'center' ? x - w / 2 : align === 'right' ? x - w : x;
+    ctx.fillStyle = 'rgba(20, 16, 36, 0.62)';
+    ctx.strokeStyle = 'rgba(255, 250, 245, 0.14)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(left, y - h / 2, w, h, h / 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, left + w / 2, y + 1);
     ctx.restore();
   }
 
@@ -423,38 +452,47 @@ export class Renderer {
     } else if (isLeaderboard) {
       ctx.fillStyle = TOKENS.hudPrimary;
       ctx.font = `bold ${compact ? 28 : 32}px ${TOKENS.fontDisplay}`;
-      ctx.fillText('High Scores', width / 2, compact ? 36 : 42);
+      ctx.fillText('High Scores', width / 2, compact ? 34 : 42);
       ctx.font = FONT.label;
       ctx.fillStyle = TOKENS.hudMuted;
-      ctx.fillText('Slice filter pills · Back fruit to return', width / 2, compact ? 54 : 62);
+      ctx.fillText('Slice the fruit below to change mode or difficulty', width / 2, compact ? 56 : 66);
     } else {
-      this.drawGradientTitle(ctx, 'Fruit Blade', width / 2, compact ? 44 : 52, compact ? 34 : 40);
-      ctx.font = `${compact ? 14 : 15}px ${TOKENS.fontBody}`;
-      ctx.fillStyle = 'rgba(255,250,245,0.75)';
-      const sub = state.modeLabel
-        ? `${state.modeLabel} · ${state.difficultyLabel || 'Medium'} — slice PLAY when ready`
-        : 'Choose mode & difficulty · slice PLAY';
-      ctx.fillText(sub, width / 2, compact ? 68 : 78);
+      const titleY = layout.titleY ?? (compact ? 40 : 54);
+      this.drawGradientTitle(ctx, 'Fruit Blade', width / 2, titleY, compact ? 38 : 50);
+      ctx.shadowBlur = 0;
+      const parts = [];
+      if (state.bestScore > 0) parts.push(`Best ${state.bestScore}`);
+      parts.push(`${state.modeLabel || 'Classic'} · ${state.difficultyLabel || 'Medium'}`);
+      this.drawInfoPill(ctx, parts.join('  ·  '), width / 2, titleY + (compact ? 24 : 30), {
+        font: `600 ${compact ? 13 : 14}px ${TOKENS.fontBody}`,
+      });
+
+      // Column headings (MODE / DIFFICULTY)
+      ctx.shadowColor = 'rgba(0,0,0,0.6)';
+      ctx.shadowBlur = 4;
+      ctx.font = `800 13px ${TOKENS.fontBody}`;
+      ctx.fillStyle = 'rgba(255, 250, 245, 0.7)';
+      ctx.textBaseline = 'alphabetic';
+      for (const col of layout.columns || []) {
+        ctx.textAlign = 'center';
+        if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '2px';
+        ctx.fillText(col.text, col.x, col.y);
+        if (ctx.letterSpacing !== undefined) ctx.letterSpacing = '0px';
+      }
+      ctx.shadowBlur = 0;
+
+      const showCalibration = !state.calibrated && !state.usePointerFallback;
+      if (showCalibration && layout.play) {
+        this.drawCalibrationRing(ctx, state, layout.play.x, layout.play.y, layout.play.r);
+      }
     }
 
-    const showCalibration =
-      !isLeaderboard && !isStats && !state.calibrated && !state.usePointerFallback;
-    if (showCalibration && layout.calibrationRingY) {
-      this.drawCalibrationRing(ctx, state, width / 2, layout.calibrationRingY);
-    }
-
-    if (state.bestScoreLabel && !isStats) {
-      ctx.font = FONT.label;
-      ctx.fillStyle = TOKENS.hudMuted;
-      ctx.textAlign = 'center';
-      ctx.fillText(`${state.bestScoreLabel}: ${state.bestScore}`, width / 2, 28);
-    }
-
-    if (state.dailyChallengeLabel && !isStats && !isLeaderboard) {
-      ctx.font = `12px ${TOKENS.fontBody}`;
-      ctx.fillStyle = TOKENS.hudSuccess;
-      ctx.textAlign = 'right';
-      ctx.fillText(`Daily: ${state.dailyChallengeLabel}`, width - 16, height - 16);
+    if (state.dailyChallengeLabel && !isStats && !isLeaderboard && width >= 600) {
+      this.drawInfoPill(ctx, `Daily: ${state.dailyChallengeLabel}`, width - 14, height - 26, {
+        align: 'right',
+        color: TOKENS.hudSuccess,
+        font: `600 13px ${TOKENS.fontBody}`,
+      });
     }
 
     ctx.restore();
