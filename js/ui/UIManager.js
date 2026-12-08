@@ -194,6 +194,24 @@ export class UIManager {
     }
   }
 
+  /** Corner badge: hand tracking loading / ready / off. Only touches the DOM on change. */
+  setTrackingStatus(status) {
+    if (!this.trackingStatus) {
+      this.trackingStatus = document.getElementById('tracking-status');
+      this.trackingStatusText = this.trackingStatus?.querySelector('.tracking-status-text');
+      this.trackingStatusBar = this.trackingStatus?.querySelector('.tracking-status-bar > span');
+    }
+    if (!this.trackingStatus || !status) return;
+    const key = `${status.tone}|${status.text}`;
+    if (key === this._trackingKey) return;
+    this._trackingKey = key;
+    this.trackingStatus.dataset.tone = status.tone;
+    this.trackingStatusText.textContent = status.text;
+    const hasBar = status.progress != null;
+    this.trackingStatus.classList.toggle('has-progress', hasBar);
+    if (hasBar) this.trackingStatusBar.style.width = `${Math.round(status.progress * 100)}%`;
+  }
+
   /** Keep the hands/mouse switch in step with the current input mode. */
   setHandsMode(useHands) {
     if (this.settingHands) this.settingHands.checked = !!useHands;

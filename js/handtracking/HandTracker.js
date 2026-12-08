@@ -12,17 +12,49 @@ const MODEL_URLS = [
   new URL('../../assets/models/hand_landmarker.task', import.meta.url).href,
 ];
 
+/** Download progress of the hand model, for the status badge. */
+export const modelDownload = { loaded: 0, total: 0, done: false, error: null };
+
+async function readWithProgress(response) {
+  const total = Number(response.headers.get('content-length')) || 7_819_105;
+  modelDownload.total = total;
+  modelDownload.loaded = 0;
+  if (!response.body?.getReader) {
+    const buf = await response.arrayBuffer();
+    modelDownload.loaded = buf.byteLength;
+    return buf;
+  }
+  const reader = response.body.getReader();
+  const chunks = [];
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    modelDownload.loaded += value.byteLength;
+  }
+  const out = new Uint8Array(modelDownload.loaded);
+  let offset = 0;
+  for (const c of chunks) { out.set(c, offset); offset += c.byteLength; }
+  return out.buffer;
+}
+
 async function fetchModel() {
   let lastError;
+  modelDownload.error = null;
   for (const url of MODEL_URLS) {
     try {
       const r = await fetch(url);
-      if (r.ok) return r.arrayBuffer();
+      if (r.ok) {
+        const buf = await readWithProgress(r);
+        modelDownload.done = true;
+        return buf;
+      }
       lastError = new Error(`Hand model download failed (${r.status})`);
     } catch (err) {
       lastError = err;
     }
   }
+  modelDownload.error = lastError;
   throw lastError;
 }
 
@@ -414,9 +446,21 @@ export class HandTracker {
   async loadModel() {
     if (this.landmarker) return;
     if (!this._loading) {
-      this._loading = this._createLandmarker().finally(() => { this._loading = null; });
+      this.loadError = null;
+      this._loading = this._createLandmarker()
+        .catch((err) => { this.loadError = err; throw err; })
+        .finally(() => { this._loading = null; });
     }
     return this._loading;
+  }
+
+  /** Where hand tracking is: idle | downloading | starting | ready | error */
+  get loadPhase() {
+    if (this.landmarker) return 'ready';
+    if (this.loadError) return 'error';
+    if (modelDownload.total && !modelDownload.done && !modelDownload.error) return 'downloading';
+    if (this._loading) return 'starting';
+    return 'idle';
   }
 
   async _createLandmarker() {
@@ -436,7 +480,9 @@ export class HandTracker {
         ...options,
         baseOptions: { ...options.baseOptions, delegate: 'GPU' },
       });
+      this.delegate = 'GPU';
     } catch (gpuError) {
+      this.delegate = 'CPU';
       console.warn('GPU delegate failed, falling back to CPU:', gpuError);
       landmarker = await HandLandmarker.createFromOptions(fileset, {
         ...options,

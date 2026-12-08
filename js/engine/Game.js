@@ -6,7 +6,7 @@ import { Collision } from '../physics/Collision.js';
 import { WaveManager } from './WaveManager.js';
 import { PowerUpManager } from './PowerUpManager.js';
 import { Renderer } from '../rendering/Renderer.js';
-import { HandTracker, prefetchHandModel } from '../handtracking/HandTracker.js';
+import { HandTracker, prefetchHandModel, modelDownload } from '../handtracking/HandTracker.js';
 import { AudioManager } from '../audio/AudioManager.js';
 import { ParticleSystem } from '../particles/ParticleSystem.js';
 import { SlicedPiece } from '../entities/SlicedPiece.js';
@@ -166,8 +166,10 @@ export class Game {
         await this.handTracker.startCamera(this.video);
       }
       this.cameraReady = true;
+      this.cameraError = null;
     } catch (err) {
       this.cameraReady = false;
+      this.cameraError = err;
       if (this.usePointerFallback) {
         // Mouse mode only wants the camera as a background — carry on without it
         console.warn('Camera unavailable in mouse mode; using plain background:', err);
@@ -177,6 +179,42 @@ export class Game {
       this.ui.showCameraError(true);
       console.error(err);
     }
+  }
+
+  /**
+   * Plain-language hand tracking state for the corner badge, so the player
+   * can see whether tracking is loading, working, or switched off.
+   */
+  getTrackingStatus() {
+    if (this.usePointerFallback) {
+      return { tone: 'off', text: 'Mouse mode — hand tracking off' };
+    }
+    const ht = this.handTracker;
+    if (this.cameraError) {
+      return { tone: 'error', text: 'Camera blocked — hand tracking off' };
+    }
+    const phase = ht.loadPhase;
+    if (phase === 'error') {
+      return { tone: 'error', text: 'Hand tracking failed to load — check connection' };
+    }
+    if (phase === 'downloading') {
+      const pct = modelDownload.total
+        ? Math.min(99, Math.floor((modelDownload.loaded / modelDownload.total) * 100))
+        : 0;
+      return { tone: 'loading', text: `Downloading hand model… ${pct}%`, progress: pct / 100 };
+    }
+    if (!this.cameraReady) {
+      return { tone: 'loading', text: 'Starting camera…' };
+    }
+    if (phase !== 'ready') {
+      return { tone: 'loading', text: 'Starting hand tracking…' };
+    }
+    const n = ht.hands.length;
+    const via = ht.delegate ? ` (${ht.delegate})` : '';
+    if (n === 0) {
+      return { tone: 'idle', text: `Hand tracking ready${via} — no hands seen` };
+    }
+    return { tone: 'ok', text: `Tracking ${n} hand${n > 1 ? 's' : ''}${via}` };
   }
 
   shouldRunHandTracking() {
@@ -243,6 +281,9 @@ export class Game {
     this.ui.showBootLoader?.();
     this.ui.updateBootProgress?.(0);
     this.handTracker.bindPointerFallback(this.canvas);
+    // Keep the hand-tracking badge current (also during boot, when the game
+    // loop isn't running yet)
+    setInterval(() => this.ui.setTrackingStatus?.(this.getTrackingStatus()), 200);
     // Download the hand model while the rest of the game loads
     if (!localStorage.getItem('fruitBlade_cameraSkipped')) {
       prefetchHandModel().catch((err) => console.warn('Hand model prefetch failed:', err));
