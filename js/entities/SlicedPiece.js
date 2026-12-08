@@ -12,6 +12,7 @@ export class SlicedPiece {
     this.x = fruit.x;
     this.y = fruit.y;
     this.rotation = fruit.rotation;
+    this.initialRotation = fruit.rotation;
     this.rotationSpeed = fruit.rotationSpeed * (side === 'left' ? 1.5 : -1.5);
     this.radius = fruit.radius;
     this.sliceAngle = sliceAngle;

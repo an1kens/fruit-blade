@@ -1,12 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="banana">
-  <defs><linearGradient id="g" x1="18%" y1="12%" x2="82%" y2="88%">
-      <stop offset="0%" stop-color="#FFF176"/>
-      <stop offset="50%" stop-color="#FFEB3B"/>
-      <stop offset="100%" stop-color="#FFC107"/>
-    </linearGradient></defs>
-  <g>
-      <path d="M30 84 C36 34 66 24 94 46 C90 88 56 104 30 84 Z" fill="url(#g)" stroke="#5D4037" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-      <path d="M40 74 C56 58 74 48 86 44" fill="none" stroke="rgba(255,255,255,0.82)" stroke-width="6" stroke-linecap="round" opacity="0.7"/>
-      <circle cx="92" cy="42" r="6" fill="#A1887F" stroke="#5D4037" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/></g>
+<defs>
+  <radialGradient id="b" cx="45%" cy="40%" r="70%">
+    <stop offset="0%" stop-color="#fff6a8"/>
+    <stop offset="50%" stop-color="#ffd93b"/>
+    <stop offset="100%" stop-color="#d9a300"/>
+  </radialGradient>
+  <radialGradient id="rim" cx="50%" cy="50%" r="50%">
+    <stop offset="62%" stop-color="#000" stop-opacity="0"/>
+    <stop offset="100%" stop-color="#000" stop-opacity="0.28"/>
+  </radialGradient>
+  <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fff" stop-opacity="0.85"/>
+    <stop offset="100%" stop-color="#fff" stop-opacity="0"/>
+  </linearGradient>
+</defs>
+<path d="M24 40 C 22 90, 70 118, 110 90 C 114 87, 113 80, 107 80 C 80 86, 52 70, 42 38 C 40 32, 26 32, 24 40 Z" fill="url(#b)"/><path d="M24 40 C 22 90, 70 118, 110 90 C 114 87, 113 80, 107 80 C 80 86, 52 70, 42 38 C 40 32, 26 32, 24 40 Z" fill="url(#rim)"/><path d="M32 46 C 36 82, 70 102, 104 86" fill="none" stroke="#c98f00" stroke-width="2" opacity="0.55"/><path d="M28 38 C 28 32, 38 32, 39 37" fill="none" stroke="#5d4037" stroke-width="6" stroke-linecap="round"/><circle cx="108" cy="84" r="3.2" fill="#5d4037"/><path d="M24 40 C 22 90, 70 118, 110 90 C 114 87, 113 80, 107 80 C 80 86, 52 70, 42 38 C 40 32, 26 32, 24 40 Z" fill="none" stroke="#9a6d00" stroke-width="2.6" stroke-linejoin="round"/><ellipse cx="42" cy="72" rx="16" ry="5" fill="url(#gloss)" opacity="0.8" transform="rotate(45 42 72)"/><circle cx="56.4" cy="80.0" r="2.6" fill="#fff" opacity="0.55"/>
 </svg>

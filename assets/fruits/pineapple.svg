@@ -1,15 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="pineapple">
-  <defs><linearGradient id="g" x1="30%" y1="15%" x2="70%" y2="95%">
-      <stop offset="0%" stop-color="#FFEE58"/>
-      <stop offset="100%" stop-color="#FFB300"/>
-    </linearGradient></defs>
-  <g>
-      <ellipse cx="64" cy="74" rx="32" ry="36" fill="url(#g)" stroke="#5D4037" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-      <ellipse cx="68" cy="82" rx="14" ry="10" fill="#FF8F00" opacity="0.32"/>
-      <path d="M42 40 L50 24 L58 40 Z" fill="#5FD068" stroke="#5D4037" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-      <path d="M54 38 L64 20 L74 38 Z" fill="#5FD068" stroke="#5D4037" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-      <path d="M66 40 L74 24 L82 40 Z" fill="#5FD068" stroke="#5D4037" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
-      <circle cx="50" cy="60" r="8" fill="rgba(255,255,255,0.82)"/>
-   <circle cx="56" cy="65" r="2.56" fill="rgba(255,255,255,0.5)"/></g>
+<defs>
+  <radialGradient id="b" cx="36%" cy="30%" r="72%">
+    <stop offset="0%" stop-color="#ffe68a"/>
+    <stop offset="45%" stop-color="#f7b733"/>
+    <stop offset="100%" stop-color="#b8700f"/>
+  </radialGradient>
+  <clipPath id="clip"><ellipse cx="64" cy="78" rx="31" ry="38"/></clipPath>
+  <radialGradient id="rim" cx="50%" cy="50%" r="50%">
+    <stop offset="62%" stop-color="#000" stop-opacity="0"/>
+    <stop offset="100%" stop-color="#000" stop-opacity="0.28"/>
+  </radialGradient>
+  <linearGradient id="gloss" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#fff" stop-opacity="0.85"/>
+    <stop offset="100%" stop-color="#fff" stop-opacity="0"/>
+  </linearGradient>
+</defs>
+<path d="M59 48 Q 52.5 32.2 34 26 Q 45.5 41.8 69 48 Z" fill="#388e3c" stroke="#1b5e20" stroke-width="1.8" stroke-linejoin="round"/><path d="M59 48 Q 82.5 41.8 94 26 Q 75.5 32.2 69 48 Z" fill="#388e3c" stroke="#1b5e20" stroke-width="1.8" stroke-linejoin="round"/><path d="M59 48 Q 59.2 28.0 44 14 Q 48.8 34.0 69 48 Z" fill="#43a047" stroke="#1b5e20" stroke-width="1.8" stroke-linejoin="round"/><path d="M59 48 Q 79.2 34.0 84 14 Q 68.8 28.0 69 48 Z" fill="#43a047" stroke="#1b5e20" stroke-width="1.8" stroke-linejoin="round"/><path d="M59 48 Q 65.9 25.9 56 6 Q 54.1 28.1 69 48 Z" fill="#66bb6a" stroke="#1b5e20" stroke-width="1.8" stroke-linejoin="round"/><path d="M59 48 Q 73.9 28.1 72 6 Q 62.1 25.9 69 48 Z" fill="#66bb6a" stroke="#1b5e20" stroke-width="1.8" stroke-linejoin="round"/><ellipse cx="64" cy="78" rx="31" ry="38" fill="url(#b)"/><ellipse cx="64" cy="78" rx="31" ry="38" fill="url(#rim)"/><g clip-path="url(#clip)"><path d="M-52 40 L-2 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M-2 40 L-52 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M-40 40 L10 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M10 40 L-40 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M-28 40 L22 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M22 40 L-28 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M-16 40 L34 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M34 40 L-16 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M-4 40 L46 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M46 40 L-4 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M8 40 L58 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M58 40 L8 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M20 40 L70 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M70 40 L20 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M32 40 L82 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M82 40 L32 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M44 40 L94 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M94 40 L44 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M56 40 L106 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M106 40 L56 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M68 40 L118 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M118 40 L68 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M80 40 L130 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M130 40 L80 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M92 40 L142 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M142 40 L92 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M104 40 L154 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><path d="M154 40 L104 118" stroke="#9a5a12" stroke-width="2" opacity="0.5"/><circle cx="45" cy="56" r="1.6" fill="#7a4708" opacity="0.6"/><circle cx="57" cy="56" r="1.6" fill="#7a4708" opacity="0.6"/><circle cx="69" cy="56" r="1.6" fill="#7a4708" opacity="0.6"/><circle cx="81" cy="56" r="1.6" fill="#7a4708" opacity="0.6"/><circle cx="51" cy="67" r="1.6" fill="#7a4708" opacity="0.6"/><circle cx="63" cy="67" r="1.6" fill="#7a4708" opacity="0.6"/><circle cx="75" cy="67" r="1.6" fill="#7a4708" opacity="0.6"/><circle cx="87" cy="67" r="1.6" fill="#7a4708" opacity="0.6"/><circle cx="45" cy="78" r="1.6" fill="#7a4708" opacity="0.6"/><circle cx="57" cy="78" r="1.6" fill="#7a4708" opacity="0.6"/><circle cx="69" cy="78" r="1.6" fill="#7a4708" opacity="0.6"/><circle cx="81" cy="78" r="1.6" fill="#7a4708" opacity="0.6"/><circle cx="51" cy="89" r="1.6" fill="#7a4708" opacity="0.6"/><circle cx="63" cy="89" r="1.6" fill="#7a4708" opacity="0.6"/><circle cx="75" cy="89" r="1.6" fill="#7a4708" opacity="0.6"/><circle cx="87" cy="89" r="1.6" fill="#7a4708" opacity="0.6"/><circle cx="45" cy="100" r="1.6" fill="#7a4708" opacity="0.6"/><circle cx="57" cy="100" r="1.6" fill="#7a4708" opacity="0.6"/><circle cx="69" cy="100" r="1.6" fill="#7a4708" opacity="0.6"/><circle cx="81" cy="100" r="1.6" fill="#7a4708" opacity="0.6"/></g><ellipse cx="64" cy="78" rx="31" ry="38" fill="none" stroke="#7a4708" stroke-width="2.6" stroke-linejoin="round"/><ellipse cx="51" cy="60" rx="8" ry="5" fill="url(#gloss)" opacity="1" transform="rotate(-30 51 60)"/><circle cx="58.2" cy="68.0" r="1.6" fill="#fff" opacity="0.55"/>
 </svg>

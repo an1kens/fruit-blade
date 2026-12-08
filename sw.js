@@ -1,4 +1,4 @@
-const CACHE = 'fruit-blade-v13';
+const CACHE = 'fruit-blade-v14';
 // Hand-tracking library + model: large, versioned files that never change,
 // so keep them in their own cache that survives game updates
 const MODEL_CACHE = 'fruit-blade-models-v1';

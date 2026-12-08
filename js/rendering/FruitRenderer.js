@@ -1,3 +1,17 @@
+/** Cut-face colours per fruit (rim = skin edge, band = pale layer under skin). */
+const FLESH = {
+  apple: { rim: '#c81f36', flesh: '#fff3d4', center: '#fff8e6', detail: 'core', core: '#f1dca4', seed: '#4e342e' },
+  orange: { rim: '#f57c00', band: '#fff3e0', flesh: '#ffa726', center: '#fff3e0', detail: 'segments', line: 'rgba(255, 243, 224, 0.85)' },
+  banana: { size: 0.4, rim: '#e9c22b', flesh: '#fff5cf', center: '#f4e6b0', detail: 'seedRing', ring: 0.18, seeds: 3, seed: '#b8a26a' },
+  watermelon: { rim: '#2e7d32', band: '#eaf7d8', flesh: '#ff4d5e', center: '#ff6b78', detail: 'seedRing', ring: 0.55, seeds: 9, seed: '#1b1b1b' },
+  pineapple: { rim: '#d99a1e', flesh: '#ffe36b', center: '#fff4b8', detail: 'none' },
+  strawberry: { rim: '#d81b3c', flesh: '#ff7f96', center: '#fff0f3', detail: 'none' },
+  mango: { rim: '#f57c00', flesh: '#ffbf2e', center: '#ffd36b', detail: 'pit', pit: '#f3e2b0' },
+  kiwi: { rim: '#6d4c2a', flesh: '#7cc242', center: '#f4f1d6', detail: 'seedRing', ring: 0.32, seeds: 14, seed: '#1b1b1b' },
+  coconut: { rim: '#4e342e', band: '#fffdf5', flesh: '#fffdf5', center: '#eef3f8', detail: 'none' },
+  peach: { rim: '#e8705a', flesh: '#ffc27a', center: '#ffd9a0', detail: 'pit', pit: '#8d4a2b' },
+};
+
 /**
  * Fruit/bomb rendering — illustrated sprites when loaded, procedural fallback otherwise.
  */
@@ -36,17 +50,26 @@ export class FruitRenderer {
   }
 
   drawBombFuse(ctx, bomb) {
-    const { x, y, radius, fusePhase } = bomb;
+    const { x, y, radius, fusePhase, rotation = 0 } = bomb;
     const spark = 0.5 + 0.5 * Math.sin(fusePhase || 0);
-    const r = 4 + spark * 2;
+    const r = 4 + spark * 3;
+    // Fuse tip in the sprite is at (74, 14) of 128; follow the bomb's spin
+    const s = (radius * 2.38) / 128;
+    const fx = (74 - 64) * s;
+    const fy = (14 - 64) * s;
+    const tx = x + fx * Math.cos(rotation) - fy * Math.sin(rotation);
+    const ty = y + fx * Math.sin(rotation) + fy * Math.cos(rotation);
     ctx.save();
-    ctx.fillStyle = '#ffb347';
+    const glow = ctx.createRadialGradient(tx, ty, 0, tx, ty, r * 3);
+    glow.addColorStop(0, 'rgba(255, 200, 80, 0.9)');
+    glow.addColorStop(1, 'rgba(255, 120, 40, 0)');
+    ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(x, y - radius - 14, r, 0, Math.PI * 2);
+    ctx.arc(tx, ty, r * 3, 0, Math.PI * 2);
     ctx.fill();
-    ctx.fillStyle = 'rgba(255, 250, 245, 0.85)';
+    ctx.fillStyle = '#fff6d0';
     ctx.beginPath();
-    ctx.arc(x - 1, y - radius - 15, r * 0.45, 0, Math.PI * 2);
+    ctx.arc(tx, ty, r * 0.6, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -190,47 +213,104 @@ export class FruitRenderer {
     else this.drawApple(ctx, fruit);
   }
 
+  /**
+   * One half of a sliced fruit. The cut runs along the swipe, and the cut
+   * side shows the fruit's flesh (seeds, segments, pit...) seen at an angle.
+   */
   drawSlicedPiece(ctx, piece) {
+    const r = piece.radius;
+    // Visible body radius of the sprite (body is ~42/128 of the sprite box)
+    const vr = r * 0.78;
+    const spin = piece.rotation - (piece.initialRotation ?? piece.rotation);
+    const cutAngle = (piece.sliceAngle ?? 0) + Math.PI / 2 + spin;
+
     ctx.save();
     ctx.globalAlpha = piece.alpha;
     ctx.translate(piece.x, piece.y);
-    ctx.rotate(piece.rotation);
+    ctx.rotate(cutAngle);
 
-    // Clip to half based on slice angle and side
+    // Keep one half: the 'left' piece flies toward -x in this frame
     ctx.beginPath();
-    if (piece.side === 'left') {
-      ctx.rect(-piece.radius, -piece.radius, piece.radius, piece.radius * 2);
-    } else {
-      ctx.rect(0, -piece.radius, piece.radius, piece.radius * 2);
-    }
+    if (piece.side === 'left') ctx.rect(-r * 1.4, -r * 1.4, r * 1.4, r * 2.8);
+    else ctx.rect(0, -r * 1.4, r * 1.4, r * 2.8);
     ctx.clip();
 
-    const fakeFruit = {
+    this.drawFruit(ctx, {
       type: piece.fruitType,
       def: piece.def,
-      radius: piece.radius,
-      rotation: 0,
+      radius: r,
+      rotation: (piece.initialRotation ?? 0) - ((piece.sliceAngle ?? 0) + Math.PI / 2),
       x: 0,
       y: 0,
-    };
-    this.drawFruit(ctx, fakeFruit);
+    });
 
-    // Exposed flesh edge — sprite overlay when available, stroke fallback
-    const fleshEdge = this.assetLoader?.getVfx?.('flesh-edge');
-    if (fleshEdge) {
-      ctx.globalAlpha = piece.alpha * 0.85;
-      const edgeH = piece.radius * 2;
-      const edgeW = piece.radius * 0.22;
-      ctx.drawImage(fleshEdge, -edgeW / 2, -piece.radius, edgeW, edgeH);
-    } else {
-      ctx.globalAlpha = piece.alpha * 0.9;
-      ctx.strokeStyle = piece.def.juice[0];
-      ctx.lineWidth = 3;
+    this.drawCutFace(ctx, piece.fruitType, vr);
+    ctx.restore();
+  }
+
+  /** Flesh of each fruit, drawn as a squashed disc along the cut line. */
+  drawCutFace(ctx, type, vr) {
+    const F = FLESH[type] || FLESH.apple;
+    vr *= F.size || 1; // thin fruit (banana) get a smaller cut face
+    ctx.save();
+    ctx.scale(0.42, 1);
+
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, vr);
+    g.addColorStop(0, F.center || F.flesh);
+    g.addColorStop(0.7, F.flesh);
+    g.addColorStop(F.band ? 0.86 : 0.93, F.flesh);
+    if (F.band) g.addColorStop(0.9, F.band);
+    g.addColorStop(1, F.rim);
+    ctx.fillStyle = g;
+    ctx.beginPath();
+    ctx.arc(0, 0, vr, 0, Math.PI * 2);
+    ctx.fill();
+
+    const dot = (x, y, rx, ry, color) => {
+      ctx.fillStyle = color;
       ctx.beginPath();
-      ctx.moveTo(0, -piece.radius);
-      ctx.lineTo(0, piece.radius);
-      ctx.stroke();
+      ctx.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2);
+      ctx.fill();
+    };
+
+    switch (F.detail) {
+      case 'segments': {
+        ctx.strokeStyle = F.line;
+        ctx.lineWidth = 2.5;
+        for (let i = 0; i < 8; i++) {
+          const a = (i / 8) * Math.PI * 2;
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.lineTo(Math.cos(a) * vr * 0.85, Math.sin(a) * vr * 0.85);
+          ctx.stroke();
+        }
+        break;
+      }
+      case 'seedRing': {
+        const n = F.seeds || 10;
+        for (let i = 0; i < n; i++) {
+          const a = (i / n) * Math.PI * 2;
+          dot(Math.cos(a) * vr * F.ring, Math.sin(a) * vr * F.ring, vr * 0.05, vr * 0.09, F.seed);
+        }
+        break;
+      }
+      case 'core':
+        dot(0, 0, vr * 0.22, vr * 0.34, F.core);
+        dot(-vr * 0.06, -vr * 0.08, vr * 0.05, vr * 0.09, F.seed);
+        dot(vr * 0.06, vr * 0.06, vr * 0.05, vr * 0.09, F.seed);
+        break;
+      case 'pit':
+        dot(0, 0, vr * 0.3, vr * 0.42, F.pit);
+        break;
+      default:
+        break;
     }
+
+    // Wet shine along the cut
+    ctx.fillStyle = 'rgba(255,255,255,0.22)';
+    ctx.beginPath();
+    ctx.ellipse(-vr * 0.25, -vr * 0.35, vr * 0.18, vr * 0.4, 0, 0, Math.PI * 2);
+    ctx.fill();
 
     ctx.restore();
   }

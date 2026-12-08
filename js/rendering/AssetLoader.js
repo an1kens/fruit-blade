@@ -2,7 +2,7 @@ import { FRUIT_TYPES } from '../config.js';
 
 const MANIFEST = {
   fruits: [...FRUIT_TYPES, 'bomb'],
-  vfx: ['splat-1', 'splat-2', 'splat-3', 'splat-4', 'flesh-edge'],
+  vfx: ['splat-1', 'splat-2', 'splat-3', 'splat-4'],
   powerups: ['freeze', 'frenzy', 'double'],
   icons: ['heart', 'timer', 'combo', 'bomb', 'pause', 'music', 'sfx', 'settings', 'hand'],
 };
