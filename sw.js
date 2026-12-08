@@ -1,4 +1,4 @@
-const CACHE = 'fruit-blade-v7';
+const CACHE = 'fruit-blade-v8';
 // Hand-tracking library + model: large, versioned files that never change,
 // so keep them in their own cache that survives game updates
 const MODEL_CACHE = 'fruit-blade-models-v1';
@@ -27,7 +27,8 @@ self.addEventListener('fetch', (event) => {
 
   const isModelFile =
     url.href.startsWith(new URL('assets/models/', SCOPE).href) ||
-    (url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('/@mediapipe/tasks-vision@'));
+    (url.hostname === 'cdn.jsdelivr.net' && url.pathname.includes('/@mediapipe/tasks-vision@')) ||
+    (url.hostname === 'storage.googleapis.com' && url.pathname.startsWith('/mediapipe-models/'));
   if (isModelFile && event.request.method === 'GET') {
     // Cache first: after the first visit hand tracking loads with no download
     event.respondWith(

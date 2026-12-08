@@ -4,9 +4,27 @@ const BLADE_LANDMARKS = CONFIG.handTracking.bladeLandmarks || [8, 12];
 
 const VISION_VERSION = '0.10.14';
 const VISION_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VISION_VERSION}`;
-// Served with the game (fast CDN + offline cache) instead of Google Storage,
-// which often took many seconds to deliver the 7.5 MB model
-const MODEL_URL = new URL('../../assets/models/hand_landmarker.task', import.meta.url).href;
+// Google's copy is usually fastest; the copy shipped with the game is a
+// backup if Google is slow to answer or blocked. The service worker caches
+// whichever one loads, so later visits skip the 7.5 MB download.
+const MODEL_URLS = [
+  'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+  new URL('../../assets/models/hand_landmarker.task', import.meta.url).href,
+];
+
+async function fetchModel() {
+  let lastError;
+  for (const url of MODEL_URLS) {
+    try {
+      const r = await fetch(url);
+      if (r.ok) return r.arrayBuffer();
+      lastError = new Error(`Hand model download failed (${r.status})`);
+    } catch (err) {
+      lastError = err;
+    }
+  }
+  throw lastError;
+}
 
 let prefetchPromise = null;
 
@@ -21,10 +39,7 @@ export function prefetchHandModel() {
         vision,
         fileset: await vision.FilesetResolver.forVisionTasks(`${VISION_URL}/wasm`),
       })),
-      fetch(MODEL_URL).then((r) => {
-        if (!r.ok) throw new Error(`Hand model download failed (${r.status})`);
-        return r.arrayBuffer();
-      }),
+      fetchModel(),
     ]).then(([{ vision, fileset }, model]) => ({ vision, fileset, model: new Uint8Array(model) }));
     prefetchPromise.catch(() => { prefetchPromise = null; }); // allow retry
   }
