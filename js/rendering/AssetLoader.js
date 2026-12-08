@@ -1,4 +1,7 @@
 import { FRUIT_TYPES } from '../config.js';
+// Bump when any art changes so browsers fetch the new files instead of cached ones
+export const ASSET_VERSION = 2;
+
 
 const MANIFEST = {
   fruits: [...FRUIT_TYPES, 'bomb'],
@@ -47,7 +50,7 @@ export class AssetLoader {
     for (const [category, ids] of Object.entries(MANIFEST)) {
       const base = this.basePaths[category];
       for (const id of ids) {
-        tasks.push({ category, id, src: `${base}/${id}.svg` });
+        tasks.push({ category, id, src: `${base}/${id}.svg?v=${ASSET_VERSION}` });
       }
     }
 

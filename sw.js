@@ -1,4 +1,4 @@
-const CACHE = 'fruit-blade-v14';
+const CACHE = 'fruit-blade-v15';
 // Hand-tracking library + model: large, versioned files that never change,
 // so keep them in their own cache that survives game updates
 const MODEL_CACHE = 'fruit-blade-models-v1';
@@ -81,7 +81,7 @@ self.addEventListener('fetch', (event) => {
 
   if (event.request.mode === 'navigate') {
     event.respondWith(
-      fetch(event.request).catch(() => caches.match(new URL('index.html', SCOPE).href))
+      fetch(event.request, { cache: 'no-cache' }).catch(() => caches.match(new URL('index.html', SCOPE).href))
     );
   }
 });

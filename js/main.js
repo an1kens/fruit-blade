@@ -19,7 +19,17 @@ async function main() {
   // It serves files network-first, so fresh code still loads when you're online.
   if ('serviceWorker' in navigator) {
     // Relative URL so it registers under /fruit-blade/ on GitHub Pages too
-    navigator.serviceWorker.register('sw.js').catch((err) => {
+    // When a new version's worker takes over, reload once so the page
+    // picks up the new code and art (skip on the very first install)
+    if (navigator.serviceWorker.controller) {
+      let reloaded = false;
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        if (reloaded) return;
+        reloaded = true;
+        window.location.reload();
+      });
+    }
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch((err) => {
       console.warn('Service worker registration failed:', err);
     });
   }
