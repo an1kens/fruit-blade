@@ -828,3 +828,12 @@ html, body {
 @keyframes tracking-pulse {
   50% { opacity: 0.3; }
 }
+
+.tracking-status.is-action {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.tracking-status.is-action:hover {
+  background: rgba(60, 24, 30, 0.92);
+}

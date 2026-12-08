@@ -42,6 +42,10 @@ export const CONFIG = {
     minDetectionConfidence: 0.5,
     minTrackingConfidence: 0.4,
     cameraIdealFrameRate: 60,
+    // Give up on a loading step after this long (then fall back / show retry)
+    libraryTimeoutMs: 30000,
+    gpuStartTimeoutMs: 12000,
+    cpuStartTimeoutMs: 20000,
     // Jitter filter (One Euro): lower minCutoff = steadier at rest,
     // higher beta = less lag when moving fast
     filterMinCutoff: 1.5,

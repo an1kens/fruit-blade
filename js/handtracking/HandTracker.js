@@ -60,18 +60,45 @@ async function fetchModel() {
 
 let prefetchPromise = null;
 
+/** Which loading step is running, for the status badge and console. */
+export const loadState = { library: 'idle', stage: '' };
+
+function withTimeout(promise, ms, what) {
+  let timer;
+  return Promise.race([
+    promise,
+    new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${what} timed out after ${ms / 1000}s`)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+function logStep(msg) {
+  console.info(`[hand tracking] ${msg} (${Math.round(performance.now())}ms)`);
+}
+
 /**
  * Start downloading everything hand tracking needs (library, wasm, model)
  * once, as early as possible. Safe to call many times.
  */
 export function prefetchHandModel() {
   if (!prefetchPromise) {
-    prefetchPromise = Promise.all([
+    loadState.library = 'loading';
+    logStep('loading library + model');
+    const library = withTimeout(
       import(`${VISION_URL}/+esm`).then(async (vision) => ({
         vision,
         fileset: await vision.FilesetResolver.forVisionTasks(`${VISION_URL}/wasm`),
       })),
-      fetchModel(),
+      CONFIG.handTracking.libraryTimeoutMs ?? 30000,
+      'Loading the hand tracking library'
+    ).then(
+      (lib) => { loadState.library = 'ready'; logStep('library ready'); return lib; },
+      (err) => { loadState.library = 'error'; throw err; }
+    );
+    prefetchPromise = Promise.all([
+      library,
+      fetchModel().then((m) => { logStep('model downloaded'); return m; }),
     ]).then(([{ vision, fileset }, model]) => ({ vision, fileset, model: new Uint8Array(model) }));
     prefetchPromise.catch(() => { prefetchPromise = null; }); // allow retry
   }
@@ -448,7 +475,11 @@ export class HandTracker {
     if (!this._loading) {
       this.loadError = null;
       this._loading = this._createLandmarker()
-        .catch((err) => { this.loadError = err; throw err; })
+        .catch((err) => {
+          console.error('[hand tracking] failed to load:', err);
+          this.loadError = err;
+          throw err;
+        })
         .finally(() => { this._loading = null; });
     }
     return this._loading;
@@ -464,6 +495,7 @@ export class HandTracker {
   }
 
   async _createLandmarker() {
+    loadState.stage = 'download';
     const { vision, fileset, model } = await prefetchHandModel();
     const { HandLandmarker } = vision;
 
@@ -474,23 +506,35 @@ export class HandTracker {
       ...this.getDetectionProfile(),
     };
 
+    const create = (delegate) =>
+      HandLandmarker.createFromOptions(fileset, {
+        ...options,
+        baseOptions: { ...options.baseOptions, delegate },
+      });
+
     let landmarker;
     try {
-      landmarker = await HandLandmarker.createFromOptions(fileset, {
-        ...options,
-        baseOptions: { ...options.baseOptions, delegate: 'GPU' },
-      });
+      // Some machines never finish starting the GPU path; don't wait forever
+      loadState.stage = 'gpu';
+      logStep('starting on GPU');
+      landmarker = await withTimeout(create('GPU'), CONFIG.handTracking.gpuStartTimeoutMs ?? 12000, 'GPU start');
       this.delegate = 'GPU';
     } catch (gpuError) {
+      console.warn('[hand tracking] GPU failed, falling back to CPU:', gpuError);
+      loadState.stage = 'cpu';
+      logStep('starting on CPU');
+      landmarker = await withTimeout(create('CPU'), CONFIG.handTracking.cpuStartTimeoutMs ?? 20000, 'CPU start');
       this.delegate = 'CPU';
-      console.warn('GPU delegate failed, falling back to CPU:', gpuError);
-      landmarker = await HandLandmarker.createFromOptions(fileset, {
-        ...options,
-        baseOptions: { ...options.baseOptions, delegate: 'CPU' },
-      });
     }
+    loadState.stage = 'ready';
+    logStep(`ready on ${this.delegate}`);
     this.landmarker = landmarker;
     this._modelProfileKey = this.runtimeProfileKey();
+  }
+
+  /** Forget a failed load so the next loadModel() tries again. */
+  clearLoadError() {
+    this.loadError = null;
   }
 
   stop() {

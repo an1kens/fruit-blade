@@ -6,7 +6,7 @@ import { Collision } from '../physics/Collision.js';
 import { WaveManager } from './WaveManager.js';
 import { PowerUpManager } from './PowerUpManager.js';
 import { Renderer } from '../rendering/Renderer.js';
-import { HandTracker, prefetchHandModel, modelDownload } from '../handtracking/HandTracker.js';
+import { HandTracker, prefetchHandModel, modelDownload, loadState } from '../handtracking/HandTracker.js';
 import { AudioManager } from '../audio/AudioManager.js';
 import { ParticleSystem } from '../particles/ParticleSystem.js';
 import { SlicedPiece } from '../entities/SlicedPiece.js';
@@ -195,7 +195,10 @@ export class Game {
     }
     const phase = ht.loadPhase;
     if (phase === 'error') {
-      return { tone: 'error', text: 'Hand tracking failed to load — check connection' };
+      const why = ht.loadError?.message?.includes('timed out')
+        ? 'took too long'
+        : 'failed to load';
+      return { tone: 'error', text: `Hand tracking ${why} — click to retry`, action: 'retry' };
     }
     if (phase === 'downloading') {
       const pct = modelDownload.total
@@ -207,7 +210,11 @@ export class Game {
       return { tone: 'loading', text: 'Starting camera…' };
     }
     if (phase !== 'ready') {
-      return { tone: 'loading', text: 'Starting hand tracking…' };
+      // Name the exact step, so a hang shows where it is stuck
+      if (phase === 'idle') return { tone: 'loading', text: 'Waiting to start hand tracking…' };
+      if (loadState.library === 'loading') return { tone: 'loading', text: 'Loading hand tracking library…' };
+      if (loadState.stage === 'cpu') return { tone: 'loading', text: 'GPU didn\'t start — trying CPU…' };
+      return { tone: 'loading', text: 'Starting hand tracking (GPU)…' };
     }
     const n = ht.hands.length;
     const via = ht.delegate ? ` (${ht.delegate})` : '';
@@ -215,6 +222,28 @@ export class Game {
       return { tone: 'idle', text: `Hand tracking ready${via} — no hands seen` };
     }
     return { tone: 'ok', text: `Tracking ${n} hand${n > 1 ? 's' : ''}${via}` };
+  }
+
+  /** If tracking should be on but nothing is loading it, start it. */
+  healHandTracking() {
+    const now = performance.now();
+    if (now - (this._lastHeal || 0) < 3000) return;
+    this._lastHeal = now;
+    if (
+      !this.usePointerFallback &&
+      this.cameraReady &&
+      this.wantsCameraFeed() &&
+      this.handTracker.loadPhase === 'idle'
+    ) {
+      console.info('[hand tracking] not loading — starting it');
+      void this.ensureHandTracking();
+    }
+  }
+
+  retryHandTracking() {
+    this.handTracker.clearLoadError();
+    this.cameraError = null;
+    void this.ensureHandTracking();
   }
 
   shouldRunHandTracking() {
@@ -283,7 +312,11 @@ export class Game {
     this.handTracker.bindPointerFallback(this.canvas);
     // Keep the hand-tracking badge current (also during boot, when the game
     // loop isn't running yet)
-    setInterval(() => this.ui.setTrackingStatus?.(this.getTrackingStatus()), 200);
+    setInterval(() => {
+      this.ui.setTrackingStatus?.(this.getTrackingStatus());
+      this.healHandTracking();
+    }, 200);
+    this.ui.on?.('trackingRetry', () => this.retryHandTracking());
     // Download the hand model while the rest of the game loads
     if (!localStorage.getItem('fruitBlade_cameraSkipped')) {
       prefetchHandModel().catch((err) => console.warn('Hand model prefetch failed:', err));
@@ -600,10 +633,11 @@ export class Game {
         this.calibrationStatus = 'Show your hand to calibrate';
       }
     } catch (err) {
-      if (this.usePointerFallback) return; // camera not needed in mouse mode
-      this.calibrationStatus = `Camera error: ${err.message}`;
-      this.ui.showCameraError(true);
-      console.error(err);
+      // ensureCamera handles camera errors itself; anything here is the hand
+      // model failing to load, which is not a camera permission problem
+      if (this.usePointerFallback) return;
+      this.calibrationStatus = 'Hand tracking failed to load — click the badge to retry';
+      console.error('[hand tracking]', err);
     }
   }
 

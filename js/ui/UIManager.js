@@ -206,6 +206,13 @@ export class UIManager {
     if (key === this._trackingKey) return;
     this._trackingKey = key;
     this.trackingStatus.dataset.tone = status.tone;
+    this.trackingStatus.classList.toggle('is-action', status.action === 'retry');
+    if (!this._trackingClickBound) {
+      this._trackingClickBound = true;
+      this.trackingStatus.addEventListener('click', () => {
+        if (this.trackingStatus.classList.contains('is-action')) this.callbacks.trackingRetry?.();
+      });
+    }
     this.trackingStatusText.textContent = status.text;
     const hasBar = status.progress != null;
     this.trackingStatus.classList.toggle('has-progress', hasBar);
