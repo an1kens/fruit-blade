@@ -2,6 +2,35 @@ import { CONFIG } from '../config.js';
 
 const BLADE_LANDMARKS = CONFIG.handTracking.bladeLandmarks || [8, 12];
 
+const VISION_VERSION = '0.10.14';
+const VISION_URL = `https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@${VISION_VERSION}`;
+// Served with the game (fast CDN + offline cache) instead of Google Storage,
+// which often took many seconds to deliver the 7.5 MB model
+const MODEL_URL = new URL('../../assets/models/hand_landmarker.task', import.meta.url).href;
+
+let prefetchPromise = null;
+
+/**
+ * Start downloading everything hand tracking needs (library, wasm, model)
+ * once, as early as possible. Safe to call many times.
+ */
+export function prefetchHandModel() {
+  if (!prefetchPromise) {
+    prefetchPromise = Promise.all([
+      import(`${VISION_URL}/+esm`).then(async (vision) => ({
+        vision,
+        fileset: await vision.FilesetResolver.forVisionTasks(`${VISION_URL}/wasm`),
+      })),
+      fetch(MODEL_URL).then((r) => {
+        if (!r.ok) throw new Error(`Hand model download failed (${r.status})`);
+        return r.arrayBuffer();
+      }),
+    ]).then(([{ vision, fileset }, model]) => ({ vision, fileset, model: new Uint8Array(model) }));
+    prefetchPromise.catch(() => { prefetchPromise = null; }); // allow retry
+  }
+  return prefetchPromise;
+}
+
 /**
  * One Euro filter: removes jitter when the hand is still or slow, but
  * follows closely (almost no lag) when it moves fast. Standard for
@@ -194,26 +223,15 @@ export class HandTracker {
 
   async syncPerformanceProfile(modelComplexity) {
     const next = modelComplexity ?? CONFIG.handTracking.modelComplexity;
-    const profileKey = this.runtimeProfileKey(next, this.maxHands);
-
-    if (this.landmarker && this._modelProfileKey === profileKey && this.modelComplexity === next) {
-      this.setModelComplexity(next);
-      return this.getDetectionProfile();
-    }
-
     this.setModelComplexity(next);
-    const updated = this.getDetectionProfile();
-
-    if (this.landmarker) {
-      try {
-        this.landmarker.close?.();
-      } catch { /* ignore */ }
-      this.landmarker = null;
-      await this.loadModel();
+    const profile = this.getDetectionProfile();
+    const profileKey = this.runtimeProfileKey(next, this.maxHands);
+    if (this.landmarker && this._modelProfileKey !== profileKey) {
+      // Change settings on the running model; reloading it took seconds
+      await this.landmarker.setOptions({ numHands: this.maxHands, ...profile });
     }
-
     this._modelProfileKey = profileKey;
-    return updated;
+    return profile;
   }
 
   trailKey(handId, landmarkId) {
@@ -379,40 +397,39 @@ export class HandTracker {
   }
 
   async loadModel() {
-    const vision = await import(
-      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/+esm'
-    );
-    const { HandLandmarker, FilesetResolver } = vision;
+    if (this.landmarker) return;
+    if (!this._loading) {
+      this._loading = this._createLandmarker().finally(() => { this._loading = null; });
+    }
+    return this._loading;
+  }
 
-    const fileset = await FilesetResolver.forVisionTasks(
-      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
-    );
+  async _createLandmarker() {
+    const { vision, fileset, model } = await prefetchHandModel();
+    const { HandLandmarker } = vision;
 
-    const profile = this.getDetectionProfile();
     const options = {
-      baseOptions: {
-        modelAssetPath:
-          'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
-      },
+      baseOptions: { modelAssetBuffer: model },
       runningMode: 'VIDEO',
       numHands: this.maxHands,
-      minHandDetectionConfidence: profile.minHandDetectionConfidence,
-      minHandPresenceConfidence: profile.minHandPresenceConfidence,
-      minTrackingConfidence: profile.minTrackingConfidence,
+      ...this.getDetectionProfile(),
     };
 
+    let landmarker;
     try {
-      this.landmarker = await HandLandmarker.createFromOptions(fileset, {
+      landmarker = await HandLandmarker.createFromOptions(fileset, {
         ...options,
         baseOptions: { ...options.baseOptions, delegate: 'GPU' },
       });
     } catch (gpuError) {
       console.warn('GPU delegate failed, falling back to CPU:', gpuError);
-      this.landmarker = await HandLandmarker.createFromOptions(fileset, {
+      landmarker = await HandLandmarker.createFromOptions(fileset, {
         ...options,
         baseOptions: { ...options.baseOptions, delegate: 'CPU' },
       });
     }
+    this.landmarker = landmarker;
+    this._modelProfileKey = this.runtimeProfileKey();
   }
 
   stop() {

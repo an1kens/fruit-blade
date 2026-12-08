@@ -6,7 +6,7 @@ import { Collision } from '../physics/Collision.js';
 import { WaveManager } from './WaveManager.js';
 import { PowerUpManager } from './PowerUpManager.js';
 import { Renderer } from '../rendering/Renderer.js';
-import { HandTracker } from '../handtracking/HandTracker.js';
+import { HandTracker, prefetchHandModel } from '../handtracking/HandTracker.js';
 import { AudioManager } from '../audio/AudioManager.js';
 import { ParticleSystem } from '../particles/ParticleSystem.js';
 import { SlicedPiece } from '../entities/SlicedPiece.js';
@@ -96,16 +96,8 @@ export class Game {
     return this.ui.getSettings().performanceMode !== false;
   }
 
-  /** During menu calibration, always track both hands so either can complete the ring. */
+  /** Always track both hands (Performance mode only lowers the check rate). */
   getEffectiveMaxHands() {
-    if (
-      !this.usePointerFallback &&
-      !this.calibrated &&
-      this.state === GAME_STATES.MENU
-    ) {
-      return CONFIG.handTracking.maxHands;
-    }
-    if (this.isPerformanceMode()) return CONFIG.performance.maxHands;
     return CONFIG.handTracking.maxHands;
   }
 
@@ -246,6 +238,10 @@ export class Game {
     this.ui.showBootLoader?.();
     this.ui.updateBootProgress?.(0);
     this.handTracker.bindPointerFallback(this.canvas);
+    // Download the hand model while the rest of the game loads
+    if (!localStorage.getItem('fruitBlade_cameraSkipped')) {
+      prefetchHandModel().catch((err) => console.warn('Hand model prefetch failed:', err));
+    }
 
     try {
       await this.audio.init();

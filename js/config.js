@@ -54,8 +54,8 @@ export const CONFIG = {
     fistHoldMs: 120,
     // Swipe speeds are scaled to this canvas diagonal (px)
     velocityReferenceDiagonal: 1700,
-    // Calibration: seconds to hold hand in frame
-    calibrationDuration: 2000,
+    // Calibration: ms to hold hand in frame
+    calibrationDuration: 800,
     /** Auto-complete calibration when hand bbox covers this much of the frame */
     calibrationBBoxMinRatio: 0.15,
     /** Below this — prompt user to move closer */
@@ -172,7 +172,6 @@ export const CONFIG = {
     menuDetectIntervalMs: 66,
     playingDetectIntervalMs: 33,
     pausedDetectIntervalMs: 120,
-    maxHands: 1,
     trailLength: 24,
   },
 
