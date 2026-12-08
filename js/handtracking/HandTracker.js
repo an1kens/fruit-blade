@@ -3,6 +3,40 @@ import { CONFIG } from '../config.js';
 const BLADE_LANDMARKS = CONFIG.handTracking.bladeLandmarks || [8, 12];
 
 /**
+ * One Euro filter: removes jitter when the hand is still or slow, but
+ * follows closely (almost no lag) when it moves fast. Standard for
+ * hand/pointer tracking.
+ */
+class OneEuro {
+  constructor(minCutoff, beta, dCutoff = 1) {
+    this.minCutoff = minCutoff;
+    this.beta = beta;
+    this.dCutoff = dCutoff;
+    this.x = null;
+    this.dx = 0;
+  }
+
+  static alpha(cutoff, dt) {
+    const tau = 1 / (2 * Math.PI * cutoff);
+    return 1 / (1 + tau / dt);
+  }
+
+  filter(value, dt) {
+    if (this.x === null) {
+      this.x = value;
+      return value;
+    }
+    const rawDx = (value - this.x) / dt;
+    const aD = OneEuro.alpha(this.dCutoff, dt);
+    this.dx = aD * rawDx + (1 - aD) * this.dx;
+    const cutoff = this.minCutoff + this.beta * Math.abs(this.dx);
+    const a = OneEuro.alpha(cutoff, dt);
+    this.x = a * value + (1 - a) * this.x;
+    return this.x;
+  }
+}
+
+/**
  * Real-time hand tracking using MediaPipe Hand Landmarker.
  * Tracks index + middle fingertip per hand (up to 4 blade trails).
  * Blade is inactive while the hand is in a fist (curled index + middle).
@@ -33,6 +67,10 @@ export class HandTracker {
     this.detectMinIntervalMs = 0;
     this._lastDetectTime = 0;
     this.maxHands = CONFIG.handTracking.maxHands;
+    // Hand tracks: stable ids matched by position frame to frame
+    this.tracks = [];
+    this._nextTrackId = 1;
+    this._lastVideoTime = -1;
   }
 
   bindPointerFallback(canvas) {
@@ -123,17 +161,11 @@ export class HandTracker {
   }
 
   getDetectionProfile() {
-    const lite = this.modelComplexity === 0;
+    const cfg = CONFIG.handTracking;
     return {
-      minHandDetectionConfidence: lite
-        ? 0.5
-        : CONFIG.handTracking.minDetectionConfidence,
-      minHandPresenceConfidence: lite
-        ? 0.45
-        : CONFIG.handTracking.minTrackingConfidence,
-      minTrackingConfidence: lite
-        ? 0.45
-        : CONFIG.handTracking.minTrackingConfidence,
+      minHandDetectionConfidence: cfg.minDetectionConfidence,
+      minHandPresenceConfidence: cfg.minTrackingConfidence,
+      minTrackingConfidence: cfg.minTrackingConfidence,
     };
   }
 
@@ -143,6 +175,8 @@ export class HandTracker {
       facingMode: 'user',
       width: { ideal: cfg.cameraIdealWidth, min: cfg.cameraMinWidth },
       height: { ideal: cfg.cameraIdealHeight, min: cfg.cameraMinHeight },
+      // Higher frame rate = shorter exposure = less motion blur on fast swipes
+      frameRate: { ideal: cfg.cameraIdealFrameRate ?? 60 },
     };
   }
 
@@ -187,19 +221,91 @@ export class HandTracker {
   }
 
   /**
-   * Stable id per hand. MediaPipe can return two hands in a different order
-   * from frame to frame; keying trails by order would join points from both
-   * hands into one giant phantom swipe. Use Left/Right handedness instead,
-   * falling back to the order if both hands get the same label.
+   * Match this frame's hands to existing tracks by wrist position, so each
+   * physical hand keeps one id (and one trail) even when MediaPipe reorders
+   * the hands or flips its Left/Right label. Unmatched hands start a track.
    */
-  handIds(results) {
-    const used = new Set();
-    return results.landmarks.map((_, h) => {
-      let id = results.handedness?.[h]?.[0]?.categoryName;
-      if (!id || used.has(id)) id = `n${h}`;
-      used.add(id);
-      return id;
+  matchTracks(landmarkSets, now) {
+    const maxDist = CONFIG.handTracking.trackMatchDistance ?? 0.25;
+    const pairs = [];
+    landmarkSets.forEach((lms, h) => {
+      const w = lms[0];
+      this.tracks.forEach((t, ti) => {
+        const d = Math.hypot(w.x - t.wx, w.y - t.wy);
+        if (d <= maxDist) pairs.push({ h, ti, d });
+      });
     });
+    pairs.sort((a, b) => a.d - b.d);
+
+    const assigned = new Array(landmarkSets.length).fill(null);
+    const usedTracks = new Set();
+    for (const { h, ti } of pairs) {
+      if (assigned[h] || usedTracks.has(ti)) continue;
+      assigned[h] = this.tracks[ti];
+      usedTracks.add(ti);
+    }
+
+    return landmarkSets.map((lms, h) => {
+      let track = assigned[h];
+      if (!track) {
+        track = {
+          id: `t${this._nextTrackId++}`,
+          filters: new Map(),
+          fistSince: 0,
+          bladeActive: true,
+        };
+        this.tracks.push(track);
+      }
+      track.wx = lms[0].x;
+      track.wy = lms[0].y;
+      track.lastSeen = now;
+      return track;
+    });
+  }
+
+  /** Smoothed canvas position for one landmark of one track. */
+  filteredPoint(track, landmarkId, lm, now, canvasWidth, canvasHeight) {
+    const cfg = CONFIG.handTracking;
+    let f = track.filters.get(landmarkId);
+    if (!f) {
+      f = {
+        x: new OneEuro(cfg.filterMinCutoff ?? 1.5, cfg.filterBeta ?? 0.02),
+        y: new OneEuro(cfg.filterMinCutoff ?? 1.5, cfg.filterBeta ?? 0.02),
+      };
+      track.filters.set(landmarkId, f);
+    }
+    const dt = Math.min(Math.max((now - (f.t || now)) / 1000, 0.008), 0.1);
+    f.t = now;
+    const raw = this.toCanvas(lm, canvasWidth, canvasHeight);
+    return { x: f.x.filter(raw.x, dt), y: f.y.filter(raw.y, dt) };
+  }
+
+  /**
+   * Blade on/off with a short delay before switching off, so fingers that
+   * briefly look curled mid-swipe (motion blur) don't cut the swipe.
+   */
+  updateBladeState(track, landmarks, now) {
+    if (this.isBladeActive(landmarks)) {
+      track.fistSince = 0;
+      track.bladeActive = true;
+    } else {
+      if (!track.fistSince) track.fistSince = now;
+      if (now - track.fistSince >= (CONFIG.handTracking.fistHoldMs ?? 120)) {
+        track.bladeActive = false;
+      }
+    }
+    return track.bladeActive;
+  }
+
+  /**
+   * Speeds are measured in canvas pixels, so the same hand movement reads
+   * slower in a small window. Scale to a reference size so swipes feel the
+   * same at any window size.
+   */
+  velocityScale(canvasWidth, canvasHeight) {
+    const ref = CONFIG.handTracking.velocityReferenceDiagonal ?? 1700;
+    const diag = Math.hypot(canvasWidth, canvasHeight) || ref;
+    return ref / diag;
   }
 
   landmarkDist(a, b) {
@@ -344,85 +450,104 @@ export class HandTracker {
     if (this.detectMinIntervalMs > 0 && now - this._lastDetectTime < this.detectMinIntervalMs) {
       return;
     }
+
+    // The game loop runs at ~60fps but most webcams deliver 30. Running the
+    // model twice on the same camera frame wastes time and produced fake
+    // "stopped" readings every other frame, so only process new frames.
+    const videoTime = this.video.currentTime;
+    if (videoTime === this._lastVideoTime) return;
+    this._lastVideoTime = videoTime;
     this._lastDetectTime = now;
 
-    const dt = Math.max((now - this.lastFrameTime) / 1000, 0.001);
     this.lastFrameTime = now;
 
     const results = this.landmarker.detectForVideo(this.video, now);
+    const cfg = CONFIG.handTracking;
+    const vScale = this.velocityScale(canvasWidth, canvasHeight);
     const activeKeys = new Set();
 
     this.hands = [];
-    if (results.landmarks && results.landmarks.length > 0) {
-      const ids = this.handIds(results);
-      for (let h = 0; h < results.landmarks.length; h++) {
-        const landmarks = results.landmarks[h];
-        const handId = ids[h];
-        const wrist = this.toCanvas(landmarks[0], canvasWidth, canvasHeight);
-        const bladeActive = this.isBladeActive(landmarks);
-        let maxVelocity = 0;
+    const landmarkSets = results.landmarks || [];
+    const tracks = this.matchTracks(landmarkSets, now);
 
-        if (!bladeActive) {
-          this.clearHandTrails(handId);
-        } else {
-          for (const landmarkId of BLADE_LANDMARKS) {
-            const key = this.trailKey(handId, landmarkId);
-            activeKeys.add(key);
-            const tip = landmarks[landmarkId];
-            const { x, y } = this.toCanvas(tip, canvasWidth, canvasHeight);
+    for (let h = 0; h < landmarkSets.length; h++) {
+      const landmarks = landmarkSets[h];
+      const track = tracks[h];
+      const handId = track.id;
+      const wrist = this.toCanvas(landmarks[0], canvasWidth, canvasHeight);
+      const bladeActive = this.updateBladeState(track, landmarks, now);
+      let maxVelocity = 0;
 
-            let trail = this.trails.get(key);
-            if (!trail) {
-              trail = [];
-              this.trails.set(key, trail);
-            }
+      // Filter every frame (even with the blade off) so it stays warm
+      const points = new Map();
+      for (const landmarkId of new Set([8, ...BLADE_LANDMARKS])) {
+        points.set(
+          landmarkId,
+          this.filteredPoint(track, landmarkId, landmarks[landmarkId], now, canvasWidth, canvasHeight)
+        );
+      }
 
-            const prev = trail[trail.length - 1];
-            let rawVelocity = 0;
-            if (prev) {
-              const dx = x - prev.x;
-              const dy = y - prev.y;
-              rawVelocity = Math.sqrt(dx * dx + dy * dy) / dt;
-            }
-            const velocity = this.smoothVelocity(key, rawVelocity);
-            maxVelocity = Math.max(maxVelocity, velocity);
+      if (!bladeActive) {
+        this.clearHandTrails(handId);
+      } else {
+        for (const landmarkId of BLADE_LANDMARKS) {
+          const key = this.trailKey(handId, landmarkId);
+          activeKeys.add(key);
+          const { x, y } = points.get(landmarkId);
 
-            trail.push({ x, y, velocity, time: now, landmarkId });
-
-            const maxAge = CONFIG.handTracking.trailMaxAge;
-            while (trail.length > 0 && now - trail[0].time > maxAge) trail.shift();
-            while (trail.length > CONFIG.handTracking.trailLength) trail.shift();
+          let trail = this.trails.get(key);
+          if (!trail) {
+            trail = [];
+            this.trails.set(key, trail);
           }
+
+          const prev = trail[trail.length - 1];
+          let rawVelocity = 0;
+          if (prev) {
+            const pdt = Math.max((now - prev.time) / 1000, 0.008);
+            rawVelocity = (Math.hypot(x - prev.x, y - prev.y) / pdt) * vScale;
+          }
+          const velocity = this.smoothVelocity(key, rawVelocity);
+          maxVelocity = Math.max(maxVelocity, velocity);
+
+          trail.push({ x, y, velocity, time: now, landmarkId });
         }
-
-        const indexTip = this.toCanvas(landmarks[8], canvasWidth, canvasHeight);
-        const bboxRatio = this.getHandBBoxRatio(landmarks);
-        this.lastBBoxRatio = Math.max(this.lastBBoxRatio * 0.85, bboxRatio);
-
-        this.hands.push({
-          index: h,
-          x: indexTip.x,
-          y: indexTip.y,
-          wristX: wrist.x,
-          wristY: wrist.y,
-          velocity: bladeActive ? maxVelocity : 0,
-          bladeActive,
-          landmarks,
-          bboxRatio,
-        });
-        this.handsDetectedDuringCalibration = true;
       }
-    } else {
-      this.lastBBoxRatio *= 0.92;
+
+      const indexTip = points.get(8);
+      const bboxRatio = this.getHandBBoxRatio(landmarks);
+      this.lastBBoxRatio = Math.max(this.lastBBoxRatio * 0.85, bboxRatio);
+
+      this.hands.push({
+        index: h,
+        x: indexTip.x,
+        y: indexTip.y,
+        wristX: wrist.x,
+        wristY: wrist.y,
+        velocity: bladeActive ? maxVelocity : 0,
+        bladeActive,
+        landmarks,
+        bboxRatio,
+      });
+      this.handsDetectedDuringCalibration = true;
     }
+    if (!landmarkSets.length) this.lastBBoxRatio *= 0.92;
 
-    for (const key of this.trails.keys()) {
-      if (!activeKeys.has(key)) {
-        this.trails.get(key).length = 0;
-        // Drop stale speed history too, so a hand that reappears doesn't
-        // start with a fake high velocity
+    // A hand that drops out for a frame or two (motion blur on a fast swipe)
+    // keeps its track and trail, so the swipe continues when it reappears.
+    const grace = cfg.lostHandGraceMs ?? 150;
+    this.tracks = this.tracks.filter((t) => now - t.lastSeen <= grace);
+    const liveIds = new Set(this.tracks.map((t) => t.id));
+
+    for (const [key, trail] of this.trails) {
+      const id = key.slice(0, key.lastIndexOf('-'));
+      if (!activeKeys.has(key) && !liveIds.has(id)) {
+        trail.length = 0;
         this.velocityHistory.delete(key);
+        continue;
       }
+      while (trail.length > 0 && now - trail[0].time > cfg.trailMaxAge) trail.shift();
+      while (trail.length > cfg.trailLength) trail.shift();
     }
   }
 

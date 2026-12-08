@@ -5,6 +5,9 @@ export class SliceHitTest {
   constructor(root = document) {
     this.root = root;
     this.lastHitIds = new Set();
+    // Trail tips already tested; the newest point can stay the same for a
+    // couple of render frames, and a button must not be clicked twice
+    this.testedTips = new WeakSet();
   }
 
   getTargets() {
@@ -24,6 +27,8 @@ export class SliceHitTest {
       const tip = trail[trail.length - 1];
       const prev = trail[trail.length - 2];
       if ((tip.velocity || 0) < threshold) continue;
+      if (this.testedTips.has(tip)) continue;
+      this.testedTips.add(tip);
 
       const dx = tip.x - prev.x;
       const dy = tip.y - prev.y;

@@ -1,4 +1,4 @@
-const CACHE = 'fruit-blade-v5';
+const CACHE = 'fruit-blade-v6';
 // Paths are relative to the worker's scope, so this works both at the site
 // root (localhost) and under a sub-path like /fruit-blade/ on GitHub Pages.
 const SCOPE = self.registration.scope;

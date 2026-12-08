@@ -38,8 +38,22 @@ export const CONFIG = {
     // Max hands to track (1 or 2)
     maxHands: 2,
     // Confidence thresholds
-    minDetectionConfidence: 0.6,
-    minTrackingConfidence: 0.5,
+    // Lower values re-find a blurred hand sooner on fast swipes
+    minDetectionConfidence: 0.5,
+    minTrackingConfidence: 0.4,
+    cameraIdealFrameRate: 60,
+    // Jitter filter (One Euro): lower minCutoff = steadier at rest,
+    // higher beta = less lag when moving fast
+    filterMinCutoff: 1.5,
+    filterBeta: 0.02,
+    // Keep a hand's trail alive this long if tracking drops for a moment
+    lostHandGraceMs: 150,
+    // Max wrist jump (fraction of frame) to count as the same hand
+    trackMatchDistance: 0.25,
+    // Fist must be held this long before the blade switches off
+    fistHoldMs: 120,
+    // Swipe speeds are scaled to this canvas diagonal (px)
+    velocityReferenceDiagonal: 1700,
     // Calibration: seconds to hold hand in frame
     calibrationDuration: 2000,
     /** Auto-complete calibration when hand bbox covers this much of the frame */
